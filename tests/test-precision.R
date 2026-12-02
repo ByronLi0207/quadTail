@@ -11,8 +11,11 @@ stopifnot(interval_decision(close_to_alpha, alpha = 0.05) == "undecided",
           interval_decision(close_to_alpha2, alpha = 0.01831563888873418) == "undecided")
 
 deep <- quad_tail(6000, c(2.9, 3), 2)
-stopifnot(exp(deep$log_lower) == 0, interval_decision(deep, log_alpha = -400 * log(10)) == "reject",
-          interval_decision(deep, log_alpha = -450 * log(10)) == "do_not_reject",
+certified_deep <- quad_tail(6000, 3, 2)
+stopifnot(exp(deep$log_lower) == 0,
+          interval_decision(deep, log_alpha = -400 * log(10)) == "undecided",
+          interval_decision(certified_deep, log_alpha = -400 * log(10)) == "reject",
+          interval_decision(certified_deep, log_alpha = -450 * log(10)) == "do_not_reject",
           inherits(try(interval_decision(deep, alpha = 0), silent = TRUE), "try-error"),
           inherits(try(interval_decision(deep, alpha = 0.1, log_alpha = -3), silent = TRUE), "try-error"))
 

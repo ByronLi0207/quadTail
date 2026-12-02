@@ -18,5 +18,7 @@ at_budget <- function(budget, alpha) {
     data.frame(alpha = alpha, decision = interval_decision(ans, alpha = alpha), ans)
 }
 
-# Compare the whole interval with a pre-specified threshold.
+# The pure-R predicate abstains on diagnostic mixture endpoints.
+# The separate Arb verifier in the source repository can check this input.
+# Use exact binary64 tokens from sprintf("%a", c(q, weights)).
 print(rbind(at_budget(4L, 1e-36), at_budget(1000L, 1e-36)), digits = 15)

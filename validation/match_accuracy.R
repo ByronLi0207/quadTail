@@ -1,7 +1,7 @@
 source("validation/common.R")
 
 accuracy <- read.csv("validation/accuracy.csv", stringsAsFactors = FALSE)
-reference <- read.csv("validation/references.csv", stringsAsFactors = FALSE)
+reference <- read_reference_grid()
 draws <- read.csv("validation/ray_replicates_raw.csv", stringsAsFactors = FALSE)
 draws <- merge(reference[c("point_id", "case", "family", "q", "log_reference", "rel_tol")],
                draws, by = "point_id")
@@ -30,13 +30,11 @@ variability <- do.call(rbind, lapply(split(draws, draws$point_id), function(rows
 }))
 write_numeric_csv(variability, "validation/ray_variability.csv")
 
-# Compare elapsed times on identical points only when actual error verifies
-# the same relative target. A nonzero fault, timeout, invalid result or term
-# limit excludes that call. Sampled methods must pass at every retained seed.
-qualifies <- function(rows) {
+# An observed accuracy hit is distinct from the method's own termination
+# status. The sample criterion applies to every retained seed.
+meets_observed_target <- function(rows) {
     ok <- is.finite(rows$log_estimate) &
-        !is.na(rows$within_reference_target) & rows$within_reference_target &
-        rows$status %in% c("exact", "converged", "fault_0", "returned", "returned_log10")
+        !is.na(rows$within_reference_target) & rows$within_reference_target
     sampled <- which(rows$method == "gx2_log_ray")
     if (length(sampled)) {
         tests <- variability$all_replicates_meet_target[
@@ -47,25 +45,40 @@ qualifies <- function(rows) {
     ok
 }
 
+timing_scope <- function(method) {
+    if (startsWith(method, "bach")) return("fresh_executable")
+    if (method == "gx2_log_ray_auto") return("first_loaded_call")
+    "warmed_in_process"
+}
+
 joint <- accuracy[accuracy$method == "joint", ]
 alternatives <- accuracy[accuracy$method != "joint", ]
 times <- do.call(rbind, lapply(split(alternatives, alternatives$method), function(other) {
     baseline <- joint[match(other$point_id, joint$point_id), ]
     stopifnot(!anyNA(baseline$point_id))
-    joint_ok <- qualifies(baseline)
-    other_ok <- qualifies(other)
+    joint_ok <- meets_observed_target(baseline)
+    other_ok <- meets_observed_target(other)
     pair <- joint_ok & other_ok
+    scope <- timing_scope(other$method[1L])
+    same_scope <- scope == timing_scope("joint")
     data.frame(
         point_id = other$point_id, case = other$case, family = other$family,
         q = other$q, comparator = other$method, relative_target = other$rel_tol,
         joint_actual_error = baseline$relative_error,
         comparator_actual_error = other$relative_error,
         joint_status = baseline$status, comparator_status = other$status,
+        joint_truncation_target_met = baseline$tolerance_met,
+        comparator_truncation_target_met = other$tolerance_met,
+        joint_roundoff_certified = baseline$roundoff_certified,
+        comparator_roundoff_certified = other$roundoff_certified,
         joint_qualified = joint_ok, comparator_qualified = other_ok,
         timing_pair_eligible = pair, joint_elapsed_ms = baseline$elapsed_ms,
         comparator_elapsed_ms = other$elapsed_ms,
+        joint_timing_scope = timing_scope("joint"), comparator_timing_scope = scope,
+        same_timing_scope = same_scope,
         joint_to_comparator_elapsed_ratio = ifelse(
-            pair & other$elapsed_ms > 0, baseline$elapsed_ms / other$elapsed_ms, NA_real_
+            pair & same_scope & other$elapsed_ms > 0,
+            baseline$elapsed_ms / other$elapsed_ms, NA_real_
         )
     )
 }))
@@ -79,6 +92,9 @@ summary <- do.call(rbind, lapply(split(times, times$comparator), function(rows) 
         joint_qualified = sum(rows$joint_qualified),
         comparator_qualified = sum(rows$comparator_qualified),
         same_target_pairs = nrow(paired),
+        same_scope_pairs = sum(paired$same_timing_scope),
+        joint_timing_scope = rows$joint_timing_scope[1L],
+        comparator_timing_scope = rows$comparator_timing_scope[1L],
         median_joint_ms = median_known(paired$joint_elapsed_ms),
         median_comparator_ms = median_known(paired$comparator_elapsed_ms),
         median_joint_to_comparator_ratio = median_known(paired$joint_to_comparator_elapsed_ratio)

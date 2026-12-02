@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>QuadTail: Weighted chi-square upper tails</title>
+  <title>QuadTail: Term caps and upper-tail bounds</title>
   <meta name="description" content="Explore weighted chi-square upper tails and their truncation bounds using precomputed QuadTail package results.">
   <link rel="stylesheet" href="article.css">
   <link rel="stylesheet" href="demo.css">
@@ -14,15 +14,14 @@
 <nav class="topbar" aria-label="Sections">
   <div>
     <a href="#top" class="name">QuadTail</a>
-    <a href="#tail-plot">Tail plot</a>
-    <a href="#truncation">Bounds</a>
-    <a href="#validation">Checks</a>
-    <a href="#reproduce">R example</a>
+    <a href="#tail-plot">Tail estimates</a>
+    <a href="#truncation">Omitted terms</a>
+    <a href="#reproduce">R call</a>
   </div>
 </nav>
 <main>
-  <h1>Weighted chi-square upper tails</h1>
-  <p class="byline">ByronLi0207<span id="demo-version"></span> · 2 December 2026</p>
+  <h1>Term caps for weighted chi-square tails</h1>
+  <p class="byline">ByronLi0207<span id="demo-version"></span> · 2 Dec 2026</p>
   <p>For the weighted sum of two independent χ² variables with two degrees of freedom and weights 2.9 and 3, the closed-form upper tail at <em>q</em> = 600 is <strong id="intro-reference">available in the source data</strong><span id="intro-baseline"></span>.</p>
   <p id="intro-accuracy">QuadTail reports a log interval and tests its relative truncation bound against the requested target.</p>
 
@@ -40,12 +39,23 @@
           <option value="ratio_tight">Log-concave ratio</option>
         </select>
       </label>
-      <label>Term budget
+      <label>Term cap
         <select id="budget-select" disabled>
           <option value="5000">5000</option>
           <option value="8">8</option>
         </select>
       </label>
+    </div>
+    <div class="bound-summary">
+      <p id="bound-readout">Relative truncation bound</p>
+      <svg id="bound-chart" viewBox="0 0 920 42" class="chart" aria-hidden="true">
+        <line id="bound-track" y1="23" y2="23" stroke="#909090" stroke-width="1"/>
+        <line id="bound-target" y1="14" y2="30" stroke="#333" stroke-dasharray="3 2"/>
+        <circle id="bound-dot" cy="23" r="4" fill="#006699"/>
+        <text id="bound-scale-target" y="11" text-anchor="middle"/>
+        <text id="bound-scale-low" y="39" text-anchor="middle"/>
+        <text id="bound-scale-high" y="39" text-anchor="middle"/>
+      </svg>
     </div>
     <svg id="chart" class="chart" viewBox="0 0 920 380" role="img" aria-labelledby="chart-title chart-description">
       <title id="chart-title">Survival probabilities from the package and the analytic formula</title>
@@ -54,11 +64,11 @@
     </svg>
     <p class="readout" id="readout" aria-live="polite">Loading package records.</p>
     <noscript><p>Enable JavaScript to explore the threshold and term budget. The full results are available in the CSV below.</p></noscript>
-    <figcaption>Figure 1. The closed-form curve is evaluated across the domain. Dots mark individual method evaluations. The selected truncation interval appears as a blue segment when its endpoints are visually distinct. <a href="demo-data.csv" download>Download the evaluated records</a>.</figcaption>
+    <figcaption>Figure 1. The upper strip shows the bound on relative truncation error on a scale set by both term caps for the selected threshold and rule. In the tail plot, the curve is the closed form and dots mark evaluated thresholds. <a href="#validation">Curve and endpoint checks</a> · <a href="demo-data.csv" download>Evaluated records</a>.</figcaption>
   </figure>
   <details class="run-details">
     <summary>Numerical details for this run</summary>
-    <p>The estimates and endpoints use natural logs. The count covers terms included in the reported partial sum. The ratio rules can evaluate extra omitted terms to bound the remainder.</p>
+    <p>Displayed endpoints round outward from the returned numbers. The width uses the returned numbers before formatting. This decimal conversion preserves the binary interval. The mixture computation has separate floating-point error. The ratio rules may evaluate omitted terms beyond the count included in the partial sum.</p>
       <table class="run-table">
         <caption>Selected run and comparator estimates</caption>
         <thead>
@@ -80,9 +90,9 @@
   </p>
   <p>The tilt is feasible for <em>s</em> ≥ 0, 0 ≤ <em>t</em> &lt; 1/θ, and ρ<sub>i</sub> exp(<em>s</em>)/(1 − θ<em>t</em>) &lt; 1 for each component. The mass rule bounds P(<em>N</em> ≥ <em>n</em>) directly. The adjacent-term rule bounds the omitted series by a geometric tail when the consecutive-term ratio has an upper bound below one. The package returns a truncation interval with endpoints log <em>L</em><sub>n</sub> and log min(1, <em>L</em><sub>n</sub> + <em>B</em>) and compares <em>B</em>/<em>L</em><sub>n</sub> with the relative tolerance.</p>
   <p>With <em>u</em> = 1 − θ<em>t</em> and <em>v</em> = exp(<em>s</em>)/<em>u</em>, the joint objective splits into a count term, log <em>G</em>(<em>v</em>) − <em>n</em> log <em>v</em>, and a threshold term, −(<em>q</em>/θ)(1 − <em>u</em>) − (<em>r</em> + <em>n</em>) log <em>u</em>. First minimize the count term over feasible <em>v</em> ≥ 1. If <em>u</em> = min(1, θ(<em>r</em> + <em>n</em>)/<em>q</em>) satisfies <em>uv</em> ≥ 1 at that optimum, use the pair. Otherwise minimize on the boundary <em>uv</em> = 1. The omitted-mass bound remains available when the joint bound is looser.</p>
-  <p>For the four-term ratio rule, up to four positive terms from integration by parts lower-bound the Gamma survival function. The log-concave ratio rule can instead bound subsequent ratios by the ratio of the first two omitted terms when the sequence is log-concave. If ρ bounds the ratios from <em>T</em><sub>n</sub> onward and ρ &lt; 1, then the remainder is at most <em>T</em><sub>n</sub>/(1 − ρ). The tighter rule can fall back to the four-term envelope, and both rules can use the omitted-mass bound.</p>
+  <p>For the four-term ratio rule, up to four positive terms from integration by parts lower-bound the Gamma survival function. The log-concave ratio rule uses the ratio of the first two omitted terms when all active mixing shapes are at least one and a unit shape step stays representable throughout the term cap. These shapes can be real numbers. If ρ bounds successive ratios from <em>T</em><sub>n</sub> onward and ρ &lt; 1, then the remainder is at most <em>T</em><sub>n</sub>/(1 − ρ). The tighter rule can fall back to the four-term envelope, and both rules can use the omitted-mass bound.</p>
 
-  <h2 id="validation">Validation</h2>
+  <h2 id="validation">Closed-form and display checks</h2>
   <p>For two independent exponentials with different means 2<em>w</em><sub>1</sub>, 2<em>w</em><sub>2</sub>, the analytic survival function is the difference of two weighted exponentials.</p>
   <p class="formula">P(<em>Q</em> &gt; <em>q</em>) = [<em>w</em><sub>2</sub> exp(−<em>q</em>/(2<em>w</em><sub>2</sub>)) − <em>w</em><sub>1</sub> exp(−<em>q</em>/(2<em>w</em><sub>1</sub>))]/(<em>w</em><sub>2</sub> − <em>w</em><sub>1</sub>).</p>
   <p>The browser evaluates the closed form on a grid uniform in log <em>q</em>. The curvature bound gives a maximum line-segment error below 0.001 in log₁₀ probability over the plotted domain, in exact arithmetic. The browser regression compares the displayed curve with an independent high-precision calculation between evaluated thresholds.</p>
@@ -98,7 +108,7 @@
     </table>
 
   <h2 id="limitations">Limitations</h2>
-  <p>The truncation interval covers omitted terms in exact arithmetic. The <code>exact</code> status describes evaluation without a truncated series. The R fields <code>log_guard_lower</code> and <code>log_guard_upper</code> add a floating-point diagnostic separate from the truncation interval. The diagnostic has no certified rounding bound. At a term cap the interval may be too wide to resolve a decision. The package covers independent, central chi-square variables with positive weights.</p>
+  <p>The truncation interval covers omitted terms in exact arithmetic. The <code>exact</code> status describes evaluation without a truncated series. For mixtures like this one, <code>log_guard_lower</code> and <code>log_guard_upper</code> provide a floating-point diagnostic. The decision example leaves mixture rows undecided when only this diagnostic is available. The repository README describes an optional Arb verifier for supported inputs. The package covers independent, central chi-square variables with positive weights.</p>
 
   <h2 id="reproduce">Run the selected example in R</h2>
   <p>Run this call in R with QuadTail installed. The arguments follow the selected threshold, stopping rule, and term budget.</p>

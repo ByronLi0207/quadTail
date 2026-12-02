@@ -40,6 +40,9 @@ def main():
             delta = binary64(case["log_lower"]) - ref
             cut = (binary64(case["log_alpha"]) if case["alpha"] == "NA" else
                    binary64(case["alpha"]).ln())
+            cutoff_lo, cutoff_hi = (binary64(case[field])
+                                    for field in ("cutoff_lo", "cutoff_hi"))
+            assert cutoff_lo <= cut <= cutoff_hi, case["id"]
             true_decision = "reject" if ref <= cut else "do_not_reject"
             assert case["decision"] in ("undecided", true_decision)
             if case["id"].endswith("_boundary"):
@@ -55,6 +58,7 @@ def main():
                 "independent_log_reference": str(ref),
                 "observed_relative_error": str(abs(delta.exp() - 1)),
                 "guard_contains_reference": True,
+                "cutoff_contains_reference": True,
                 "roundoff_certified": case["roundoff_certified"],
                 "precision_limited": case["precision_limited"],
                 "decision": case["decision"],

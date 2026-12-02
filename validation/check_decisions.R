@@ -5,14 +5,16 @@ source("validation/decision_helpers.R")
 
 alpha <- 0.05
 cutoff <- log(alpha)
-enclosure <- function(lo, hi, status = "converged") {
-    data.frame(log_lower = lo, log_upper = hi, status = status)
+enclosure <- function(lo, hi, status = "converged", certified = TRUE) {
+    data.frame(log_lower = lo, log_upper = hi, status = status,
+               log_guard_lower = lo, log_guard_upper = hi, roundoff_certified = certified)
 }
 stopifnot(
     interval_decision(enclosure(cutoff, cutoff), alpha) == "undecided",
     interval_decision(enclosure(cutoff - 1, cutoff), alpha) == "undecided",
     interval_decision(enclosure(cutoff, cutoff + 1), alpha) == "undecided",
     interval_decision(enclosure(cutoff - 2, cutoff - 1), alpha) == "reject",
+    interval_decision(enclosure(cutoff - 2, cutoff - 1, certified = FALSE), alpha) == "undecided",
     interval_decision(enclosure(cutoff + 1, cutoff + 2), alpha) == "do_not_reject",
     interval_decision(enclosure(cutoff - 2, cutoff - 1, "numeric_limit"), alpha) == "undecided"
 )

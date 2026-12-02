@@ -2,7 +2,7 @@
 
 ![Upper-tail estimates for two weighted chi-square variables against a closed-form reference](docs/hero.png)
 
-<sub>Closed-form reference and measured package output. [Pointwise data](validation/demo_parity.csv) · [Offline interactive demo](docs/index.html) · [R source](R/quad_tail.R)</sub>
+<sub>Closed-form reference and measured package output. [Pointwise data](validation/demo_parity.csv) · [Offline interactive demo](docs/index.html) · [Longley ridge score test](#fixed-design-ridge-score-test) · [R source](R/quad_tail.R)</sub>
 
 quadTail computes log right-tail intervals for positive weighted central chi-square sums and reports whether series truncation meets a relative error target. At <em>q</em> = 600, quadTail, native gx2 log-Ray and BACH each agree with the closed-form tail of 1.08 × 10<sup>−42</sup> to the tested relative target of 10<sup>−8</sup>, while Farebrother was run with an absolute target of 10<sup>−12</sup>. Call `quad_tail()` with the threshold, weights and degrees of freedom to get the log endpoints, stopping status and a separate precision diagnostic.
 
@@ -29,12 +29,13 @@ unnecessary, for example with equal weights. `tolerance_met` covers series
 truncation and the endpoints are evaluated in double precision. Positive
 finite thresholds with a normalized value below the normal double range or
 at least $2^{26}$ return `numeric_limit` and the trivial probability
-interval if no terms were evaluated. The new `log_guard_lower` and
-`log_guard_upper` fields widen the returned endpoints for decision use.
+interval if no terms were evaluated. The `log_guard_lower` and
+`log_guard_upper` fields widen the returned endpoints as a precision diagnostic.
 `precision_limited` identifies when the log-scale reserve reaches the
 requested error budget. The `roundoff_certified` flag applies to exact
 support values and a one-weight chi-square with two degrees of freedom in
-binary64 round-to-nearest. Other guard intervals are diagnostic.
+binary64 round-to-nearest. The example decision helper requires that flag
+and returns undecided for diagnostic intervals.
 
 ## Method
 
@@ -59,16 +60,16 @@ each threshold stops. The mass and adjacent-term rules use the same
 coefficients and survival evaluator. The adjacent-term rule uses up to
 four terms from integration by parts of the gamma integral and may
 evaluate the first omitted term at a checkpoint. The tight variant checks
-the first two omitted terms on the eligible log-concave domain. The
+the first two omitted terms on the eligible log-concave domain, including
+positive real Gamma shapes. The
 [technical note](paper/truncation.md) derives the stopping rules and
 documents when each comparison applies.
 
 ## Validation
 
 The grid goes below 10<sup>−650</sup> and includes wide spectra that
-exhaust the term budget. The joint, mass, four-term ratio and tight
-ratio rules meet the series truncation target at 65, 64, 67 and 67 of 77
-points. The [high-precision endpoint audit](validation/endpoint_precision.csv)
+exhaust the term budget. Exact binary64 input fields are shared by R and
+the reference generators. The [high-precision endpoint audit](validation/endpoint_precision.csv)
 compares the computed endpoints to 35-digit log references. The
 [decision precision audit](validation/precision_audit.csv) independently
 checks a near-limit weighted tail, two near-cutoff exponential cases and a
@@ -94,32 +95,51 @@ pairs timings only where both methods meet the independent relative target.
 [Ray variability](validation/ray_variability.csv) gives the separate
 fixed-budget results across independent draws. The [accuracy–time sweep](validation/accuracy_sweep.png)
 retains unmet targets and varies native term caps, ray counts, and BACH
-relative targets with separate single-process and batch timings.
+relative targets with separate single-process and batch timings. The
+[common-workload benchmark](validation/workload_latency.csv)
+separates fresh process, loaded and batch timing scopes. The
+[BACH precision regression](validation/bach_precision_regression.csv) tests 256 and
+512 bits on identical inputs.
 
-### Fixed-design ridge score test
+### Certified decisions
 
-The [Longley example](inst/examples/longley-ridge.R) centers the public predictors
-and uses the eigenweights of a ridge smoother under independent Gaussian errors
-with known variance. At a stress cutoff of
-10<sup>−36</sup>, the four-term interval straddles the cutoff and the
-tightened interval lies entirely below it. For the external methods, a zero,
-an unreliable exit or a value near an absolute accuracy limit is left
-undecided. The rule uses the convention $p\le\alpha$ and leaves the
-decision unresolved when a guard endpoint is too close to the cutoff.
-Use `log_alpha` in the example helper for cutoffs below the ordinary
-probability range. The
-[decision cases](validation/ridge_decisions.csv) record both endpoints
-and the comparator statuses. At the ordinary 5% level, the
-[null simulation](validation/ridge_calibration.csv) rejected in 10,062
-of 200,000 replicates, with Monte Carlo standard error 0.00049. The
-[response-to-decision simulation](validation/ridge_response_calibration.csv)
-also generates full Gaussian responses, then centers and projects them
-before applying the decision rule.
+The installed R decision helper compares certified support or exponential
+bounds with the cutoff. It also encloses the log of a binary64 probability
+input. Use `log_alpha` when the cutoff is already in log space.
 
 ```r
 source(system.file("examples", "decision-rule.R", package = "quadTail"))
-interval_decision(quad_tail(6000, c(2.9, 3), df = 2), log_alpha = -400 * log(10))
+interval_decision(quad_tail(6000, 3, df = 2), log_alpha = -400 * log(10))
 ```
+
+For a weighted mixture, the optional [Arb verifier](validation/certify_tail.py)
+computes a separate enclosure with arbitrary-precision ball arithmetic.
+As one of the [review regressions](validation/tail_certificates.csv), the
+following call resolves a cutoff close to the true tail. It reads
+decimal or hexadecimal binary64 inputs and returns its decision with
+outward-rounded endpoints.
+
+```sh
+.work/venv/bin/python validation/certify_tail.py \
+  --q 1 --weights 1 240 --df 2 --log-alpha=-0.000443655672098
+```
+
+### Fixed-design ridge score test
+
+The [Longley example](inst/examples/longley-ridge.R) centers the public
+predictors and uses the eigenweights of a ridge smoother under independent
+Gaussian errors with known variance. The installed R predicate abstains
+for this mixture. For the observed statistic at a stress cutoff of
+10<sup>−36</sup>, Arb is undecided with four terms and certifies rejection
+with 256. [Certified checks](validation/tail_certificates.csv)
+
+The two calibration simulations use [independent reference critical
+values](validation/ridge_critical_references.csv). One draws weighted
+chi-square variables, and the other generates full Gaussian responses,
+centers and projects them and checks decisions against the reference
+brackets. At 5%, the simulations rejected in 10,062 of 200,000 and 580 of
+12,000 replicates, respectively. [Spectrum simulation](validation/ridge_calibration.csv)
+· [Response simulation](validation/ridge_response_calibration.csv)
 
 ## Reproduction
 
@@ -128,14 +148,18 @@ make all
 ```
 
 The full rebuild uses R 4.5.2, mgcv 1.9-3 and CPython 3.13.14.
-It needs uv, make and a C/C++ toolchain for external baselines. The [comparison setup](validation/setup-comparisons.sh) runs automatically.
+It needs uv, make and a C/C++ toolchain for external baselines.
+The locked validation environment includes python-flint 0.9.0. The [comparison setup](validation/setup-comparisons.sh) runs automatically.
 It keeps libraries, downloads and package check outputs in `.work/`. The
 [validation protocol](validation/README.md) lists the version pins, reference
 methods and timing policies. `make check` runs the source-package check with
 no validation-tool downloads. It stages only the package source files so
 builds can run while a browser profile is active in `.work/`. With
 pdfLaTeX on the path, run
-`make CHECK_FLAGS= check` to include manual generation.
+`make CHECK_FLAGS= check` to include manual generation. Run `make test-build`
+for the isolation regression and `make test-browser` for the offline
+interface checks with local Chrome. The [R check workflow](.github/workflows/r-check.yml)
+covers the 4.1 series and current release.
 
 A rebuild rewrites the timing columns (`elapsed_ms`, timed call counts, and the
 ratios and figures derived from them) with values from the current machine. On

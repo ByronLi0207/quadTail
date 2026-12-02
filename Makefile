@@ -5,6 +5,7 @@ WORK_DIR := $(if $(filter /%,$(WORK)),$(WORK),$(CURDIR)/$(WORK))
 PKG_VERSION := $(shell sed -n 's/^Version: //p' DESCRIPTION)
 R ?= R
 RSCRIPT ?= Rscript
+PYTHON ?= python3.13
 PACKAGE_FILES := DESCRIPTION NAMESPACE LICENSE R inst man tests
 CHECK_FLAGS ?= --no-manual
 
@@ -16,7 +17,7 @@ export LC_ALL := $(UTF8_LOCALE)
 endif
 
 .DEFAULT_GOAL := all
-.PHONY: all install test check
+.PHONY: all install test check test-build test-browser
 
 all: install
 	QUADTAIL_WORK="$(WORK_DIR)" sh validation/setup-comparisons.sh
@@ -55,3 +56,15 @@ check:
 	TMPDIR="$(WORK_DIR)/tmp" $(R) CMD build "$$stage/quadTail"; \
 	TMPDIR="$(WORK_DIR)/tmp" R_LIBS_USER="$(WORK_DIR)/library" \
 	    $(R) CMD check $(CHECK_FLAGS) "quadTail_$(PKG_VERSION).tar.gz"
+
+test-build:
+	mkdir -p "$(WORK_DIR)/tmp"
+	QUADTAIL_WORK="$(WORK_DIR)" TMPDIR="$(WORK_DIR)/tmp" PYTHONDONTWRITEBYTECODE=1 \
+	    "$(PYTHON)" validation/check_build_isolation.py
+
+test-browser:
+	mkdir -p "$(WORK_DIR)/tmp"
+	TMPDIR="$(WORK_DIR)/tmp" UV_CACHE_DIR="$(WORK_DIR)/uv-cache" \
+	    UV_PYTHON_DOWNLOADS=never PYTHONDONTWRITEBYTECODE=1 \
+	    uv run --no-project --python "$(PYTHON)" --with playwright==1.48.0 \
+	    python validation/check_demo.py

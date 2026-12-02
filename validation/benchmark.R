@@ -2,7 +2,7 @@
 library(quadTail)
 source("validation/common.R")
 
-reference <- read.csv("validation/references.csv", stringsAsFactors = FALSE)
+reference <- read_reference_grid()
 native <- native_methods
 comparisons <- c("farebrother", "compquadform_davies", "mgcv_davies")
 
@@ -13,6 +13,8 @@ reference_row <- function(point, method) {
         log_relative_bound = NA_real_, terms = NA_integer_,
         log_guard_lower = NA_real_, log_guard_upper = NA_real_, roundoff_guard = NA_real_,
         precision_limited = NA, roundoff_certified = NA,
+        q_used_binary64 = NA_character_, weights_used_binary64 = NA_character_,
+        df_used_binary64 = NA_character_, rel_tol_used_binary64 = NA_character_,
         tolerance_met = NA, status = "not_run", elapsed_ms = NA_real_,
         timed_calls = NA_integer_, raw_value = NA_real_, raw_encoding = NA_character_,
         fault = NA_integer_, reported_error = NA_real_, integration_terms = NA_integer_,
@@ -21,20 +23,26 @@ reference_row <- function(point, method) {
     )
 }
 
-eval_quad <- function(points, method) {
+quad_arguments <- function(points, method) {
     first <- points[1L, ]
-    quad_tail(points$q, as_vector(first$weights), as_vector(first$df),
-              rel_tol = first$rel_tol, max_terms = first$max_terms, method = method)
+    list(q = points$q, weights = binary64_vector(first$weights_binary64),
+         df = binary64_vector(first$df_binary64), rel_tol = first$rel_tol,
+         max_terms = first$max_terms, method = method)
 }
 
 benchmark_native <- function(point, method) {
     row <- reference_row(point, method)
-    timed <- time_call(function() eval_quad(point, method))
+    args <- quad_arguments(point, method)
+    timed <- time_call(function() do.call(quad_tail, args))
     fields <- c("log_lower", "log_upper", "log_remainder_bound",
                 "log_relative_bound", "terms", "log_guard_lower", "log_guard_upper",
                 "roundoff_guard", "precision_limited", "roundoff_certified",
                 "tolerance_met", "status")
     row[fields] <- timed$value[fields]
+    row$q_used_binary64 <- binary64(args$q)
+    row$weights_used_binary64 <- paste(binary64(args$weights), collapse = "|")
+    row$df_used_binary64 <- paste(binary64(args$df), collapse = "|")
+    row$rel_tol_used_binary64 <- binary64(args$rel_tol)
     row$log_estimate <- row$log_lower
     row$raw_encoding <- "natural_log"
     row$raw_value <- row$log_lower
@@ -47,12 +55,12 @@ benchmark_native <- function(point, method) {
 
 benchmark_comparison <- function(point, method) {
     row <- reference_row(point, method)
-    df <- as_vector(point$df)
+    df <- binary64_vector(point$df_binary64)
     if (any(df != floor(df))) {
         row$status <- "unsupported_fractional_df"
         return(row)
     }
-    weights <- as_vector(point$weights)
+    weights <- binary64_vector(point$weights_binary64)
     distinct <- unique(weights)
     df <- as.integer(vapply(distinct, function(w) sum(df[weights == w]), 0))
     weights <- distinct
@@ -136,7 +144,8 @@ write_numeric_csv(scalar, "validation/r_results.csv")
 # coefficient and tilt work. One vector call is timed from start to finish.
 batches <- lapply(split(reference, reference$case), function(points) {
     do.call(rbind, lapply(native, function(method) {
-        timed <- time_call(function() eval_quad(points, method))
+        args <- quad_arguments(points, method)
+        timed <- time_call(function() do.call(quad_tail, args))
         ids <- which(scalar$method == method)
         single <- scalar[ids[match(points$point_id, scalar$point_id[ids])], ]
         stopifnot(identical(timed$value$status, single$status),

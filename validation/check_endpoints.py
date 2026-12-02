@@ -18,8 +18,8 @@ def read_rows(name):
 
 def main():
     with mp.workdps(70):
-        reference = {row["point_id"]: mp.mpf(row["log_reference"])
-                     for row in read_rows("references.csv")}
+        input_rows = {row["point_id"]: row for row in read_rows("references.csv")}
+        reference = {key: mp.mpf(row["log_reference"]) for key, row in input_rows.items()}
         slack = mp.mpf("2e-11")
         rows = []
         strict = Counter()
@@ -28,7 +28,14 @@ def main():
             method = row["method"]
             if method not in METHODS:
                 continue
-            value = reference[row["point_id"]]
+            point_id = row["point_id"]
+            # Audit values recorded at the package call boundary, rather
+            # than comparing the text of the declared decimal inputs.
+            for field in ("q", "weights", "df", "rel_tol"):
+                assert row[f"{field}_used_binary64"] == input_rows[point_id][f"{field}_binary64"], (
+                    point_id, method, field
+                )
+            value = reference[point_id]
             # Convert the round-tripped R double exactly before subtraction.
             low = mp.mpf(float(row["log_lower"])) - value
             high = mp.mpf(float(row["log_upper"])) - value
@@ -40,6 +47,7 @@ def main():
             guarded[method] += contains_guarded
             rows.append({
                 "point_id": row["point_id"], "method": method,
+                "input_bytes_match_reference": True,
                 "log_lower_minus_reference": mp.nstr(low, 20),
                 "log_upper_minus_reference": mp.nstr(high, 20),
                 "relative_error_of_lower": mp.nstr(abs(mp.expm1(low)), 20),
@@ -60,6 +68,7 @@ def main():
     guarded_counts = ", ".join(f"{method} {guarded[method]}/{len(reference)}" for method in METHODS)
     print(f"Strict comparisons to 35-digit references: {counts}.")
     print(f"All {len(rows)} endpoint pairs pass with 2e-11 log-scale slack.")
+    print(f"All {len(rows)} package records use the exact reference input bytes.")
     print(f"Empirical guarded endpoints against 35-digit references: {guarded_counts}.")
 
 

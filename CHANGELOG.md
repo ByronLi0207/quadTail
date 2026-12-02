@@ -1,3 +1,14 @@
+# quadTail 0.1.3
+
+- Restrict the example's decisions to certified endpoints. Add a separate
+  Arb verifier for weighted mixtures and resolve the false-rejection fixtures.
+- Extend tight adjacent stopping to eligible real Gamma shapes.
+- Match reference inputs by exact binary64 bytes. Add BACH precision
+  comparisons, common-workload latency and independent ridge critical values.
+- Round displayed interval endpoints outward, expose the budget effect,
+  and check the interface at 320 pixels.
+- Add build and browser regression targets and a minimum-R CI job.
+
 # quadTail 0.1.2
 
 - Document that a rebuild rewrites machine-dependent timing columns while

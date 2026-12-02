@@ -6,7 +6,9 @@ const budget = document.getElementById("budget-select");
 const readout = document.getElementById("readout");
 const out = document.getElementById("output-record");
 const chart = document.getElementById("chart");
+const boundChart = document.getElementById("bound-chart");
 const rows = typeof DEMO_ROWS === "undefined" ? [] : DEMO_ROWS;
+const endpointDigits = 12;
 
 if (rows.length > 0) {
   document.getElementById("demo-version").textContent = " · version " + DEMO_VERSION;
@@ -25,8 +27,8 @@ if (rows.length > 0) {
   const comparisons = [
     ["native gx2", full.default_ray_log], ["BACH", full.bach_log]
   ].filter(([, estimate]) => Number.isFinite(estimate)).map(([name, estimate]) =>
-    name + " " + scientificText(Math.abs(Math.expm1(estimate - full.log_reference))));
-  const accuracy = "QuadTail uses a " + scientificText(full.rel_tol) + " relative truncation target.";
+    name + " " + scientificText(Math.abs(Math.expm1(estimate - full.log_reference))).replace("e-", "e−"));
+  const accuracy = "A small term cap can leave a large bound on the omitted terms.";
   document.getElementById("intro-accuracy").textContent = comparisons.length
     ? accuracy + " Relative errors against the closed form were " + comparisons.join(" and ") + "."
     : accuracy;
@@ -51,17 +53,23 @@ if (rows.length > 0) {
     const series = rows.filter((row) =>
       row.method === method.value && row.max_terms === Number(budget.value));
     const record = series.find((row) => row.q === wanted);
+    const choices = rows.filter((row) => row.method === method.value && row.q === wanted);
     document.getElementById("threshold-output").textContent = String(wanted);
     threshold.setAttribute("aria-valuetext", String(wanted));
     const message = record.tolerance_met ? "meeting" : "missing";
     const suffix = record.terms === 1 ? "included term" : "included terms";
-    readout.textContent = "At q = " + wanted + ", QuadTail returns the natural-log interval [" +
-      logText(record.log_lower, 9) + ", " + logText(record.log_upper, 9) + "] with " +
-      record.terms + " " + suffix + ", " + message + " the " +
-      scientificText(record.rel_tol) + " truncation target.";
+    const lower = endpointText(record.log_lower, false);
+    const upper = endpointText(record.log_upper, true);
+    const width = record.log_upper - record.log_lower;
+    const widthText = width === 0 ? "The binary endpoints coincide." :
+      "Returned log width " + scientificText(width) + ".";
+    readout.textContent = "At q = " + wanted + ", QuadTail uses " + record.terms + " " +
+      suffix + ", " + message + " the " + scientificText(record.rel_tol) +
+      " truncation target. Natural-log endpoints [" + lower + ", " + upper + "]. " + widthText;
     out.replaceChildren(
-      resultRow("Log lower endpoint", logText(record.log_lower), "log_lower", record.log_lower),
-      resultRow("Log upper endpoint", logText(record.log_upper), "log_upper", record.log_upper),
+      resultRow("Log lower endpoint", lower, "log_lower", record.log_lower),
+      resultRow("Log upper endpoint", upper, "log_upper", record.log_upper),
+      resultRow("Returned log width", scientificText(width), "log_width", width),
       resultRow("Log omitted-tail bound", logText(record.log_remainder_bound),
         "log_remainder_bound", record.log_remainder_bound),
       resultRow("Log relative truncation bound", logText(record.log_relative_bound),
@@ -85,6 +93,7 @@ if (rows.length > 0) {
       '                    rel_tol = 1e-8, max_terms = ' + record.max_terms +
       'L, method = "' + record.method + '")';
     draw(series, record);
+    drawBound(choices, record);
   }
 } else {
   readout.textContent = "Package records are unavailable. Rebuild the presentation data to enable the controls.";
@@ -114,6 +123,28 @@ function logText(value, digits = 12) {
   return value.toFixed(digits);
 }
 
+function endpointText(value, upward) {
+  if (!Number.isFinite(value)) return logText(value);
+  const view = new DataView(new ArrayBuffer(8));
+  view.setFloat64(0, Math.abs(value));
+  const bits = view.getBigUint64(0);
+  const exponent = Number((bits >> 52n) & 0x7ffn);
+  const fraction = bits & ((1n << 52n) - 1n);
+  const significand = exponent === 0 ? fraction : (1n << 52n) + fraction;
+  const shift = exponent === 0 ? -1074 : exponent - 1075;
+  const scaled = significand * 10n ** BigInt(endpointDigits);
+  // Exact binary64 scaling and division avoid an extra binary rounding before
+  // choosing the outward decimal grid point.
+  let units = shift < 0 ? scaled >> BigInt(-shift) : scaled << BigInt(shift);
+  const negative = value < 0;
+  if (shift < 0 && scaled !== (units << BigInt(-shift)) && upward !== negative) {
+    units += 1n;
+  }
+  const digits = units.toString().padStart(endpointDigits + 1, "0");
+  const sign = negative && units > 0n ? "-" : "";
+  return sign + digits.slice(0, -endpointDigits) + "." + digits.slice(-endpointDigits);
+}
+
 function tableRow(cells, header = false) {
   const tr = document.createElement("tr");
   for (const [i, cell] of cells.entries()) {
@@ -137,8 +168,8 @@ function spotlightRow(row) {
   const trial = row.tolerance_met ? "Met" : "Unmet";
   const tr = tableRow([row.max_terms, "", trial + " (" + row.terms + " terms)"], true);
   const interval = tr.children[1];
-  for (const endpoint of ["[" + logText(row.log_lower, 9) + ",",
-    logText(row.log_upper, 9) + "]"]) {
+  for (const endpoint of ["[" + endpointText(row.log_lower, false) + ",",
+    endpointText(row.log_upper, true) + "]"]) {
     const cell = document.createElement("span");
     cell.className = "interval-endpoint";
     cell.textContent = endpoint;
@@ -151,6 +182,36 @@ function closedFormLogTail(q) {
   const [a, b] = DEMO_WEIGHTS;
   const gap = (b - a) / (2 * a * b);
   return -q / (2 * b) + Math.log1p(a / (b - a) * -Math.expm1(-gap * q));
+}
+
+function drawBound(choices, selected) {
+  const observed = selected.log_relative_bound / Math.LN10;
+  const target = Math.log10(selected.rel_tol);
+  const values = choices.map((row) => row.log_relative_bound / Math.LN10);
+  const lower = Math.floor(Math.min(target, ...values)) - 1;
+  const upper = Math.ceil(Math.max(target, ...values)) + 1;
+  const width = boundChart.clientWidth;
+  const left = 30;
+  const right = width - 30;
+  const x = (value) => left + (value - lower) / (upper - lower) * (right - left);
+  boundChart.setAttribute("viewBox", "0 0 " + width + " 42");
+  set("bound-track", { x1: left, x2: right });
+  set("bound-target", { x1: x(target), x2: x(target) });
+  set("bound-dot", { cx: x(observed) });
+  set("bound-scale-low", { x: left });
+  set("bound-scale-high", { x: right });
+  set("bound-scale-target", { x: Math.max(39, Math.min(width - 39, x(target))) });
+  document.getElementById("bound-scale-low").textContent = "10" + superscript(lower);
+  document.getElementById("bound-scale-high").textContent = "10" + superscript(upper);
+  document.getElementById("bound-scale-target").textContent =
+    "Target " + scientificText(selected.rel_tol);
+  document.getElementById("bound-readout").textContent =
+    "Relative truncation bound " + probabilityText(selected.log_relative_bound);
+
+  function set(id, attributes) {
+    const element = document.getElementById(id);
+    for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+  }
 }
 
 function draw(series, selected) {
@@ -182,7 +243,8 @@ function draw(series, selected) {
       stroke: "#e5e5e5", "data-log10-tick": tick });
     add("text", { x: left - 10, y: y(tick * Math.LN10) + 4, "text-anchor": "end" }, tick);
   }
-  add("text", { x: left, y: 23 }, "Log₁₀ upper-tail probability");
+  add("text", { x: left, y: 23, class: "label-y-title" },
+    narrow ? "Log₁₀ P(Q > q)" : "Log₁₀ upper-tail probability");
   const thresholdTicks = narrow ? [15, 240, 900, 6000] : [15, 60, 240, 900, 3000, 6000];
   for (const tick of thresholdTicks) {
     const edge = tick === series.at(-1).q;

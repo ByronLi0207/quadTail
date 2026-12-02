@@ -2,6 +2,7 @@
 import csv
 from collections import defaultdict
 from pathlib import Path
+import struct
 
 from mpmath import mp
 
@@ -119,8 +120,23 @@ def laplace_survival(weights, df, q):
     return mp.exp(-tilt * q) * mp.invertlaplace(tail_transform, q, method="dehoog")
 
 
+def binary64(value):
+    return struct.pack(">d", float(value)).hex()
+
+
+def from_binary64(value):
+    return struct.unpack(">d", bytes.fromhex(value))[0]
+
+
+def point_inputs(row):
+    q = from_binary64(row["q_binary64"])
+    weights = [from_binary64(w) for w in row["weights_binary64"].split("|")]
+    df = [from_binary64(d) for d in row["df_binary64"].split("|")]
+    return q, weights, df
+
+
 def binary64_values(values):
-    # mp.mpf(float) preserves the binary64 value actually passed to the R API.
+    # The values at this point were constructed once or decoded from bytes.
     return [mp.mpf(float(value)) for value in values]
 
 
@@ -147,8 +163,10 @@ def log_reference(weights, df, q, method, digits):
 def read_ridge_case():
     with (HERE / "ridge_inputs.csv").open(newline="") as f:
         rows = list(csv.DictReader(f))
-    return ("ridge_observed", "ridge", [r["weight"] for r in rows], [1] * len(rows),
-            1000, "tilted Laplace inversion", [rows[0]["observed_q"]])
+    weights = [from_binary64(r["weight_binary64"]) for r in rows]
+    q = from_binary64(rows[0]["observed_q_binary64"])
+    return ("ridge_observed", "ridge", weights, [1] * len(rows),
+            1000, "tilted Laplace inversion", [q])
 
 
 def write_csv(path, rows):
@@ -174,6 +192,10 @@ def main():
                     "point_id": point_id, "case": name, "family": family,
                     "q": q, "weights": "|".join(map(str, weights)), "df": "|".join(map(str, df)),
                     "max_terms": cap, "rel_tol": REL_TOL,
+                    "q_binary64": binary64(q),
+                    "weights_binary64": "|".join(map(binary64, weights)),
+                    "df_binary64": "|".join(map(binary64, df)),
+                    "rel_tol_binary64": binary64(REL_TOL),
                 }
                 inputs.append(row)
                 references.append({

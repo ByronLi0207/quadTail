@@ -1,0 +1,3 @@
+alpha,q_reference,q_reference_binary64,q_reference_lower_binary64,q_reference_upper_binary64,log_residual,precision_agreement_q,p_lower_threshold_minus_alpha,p_upper_threshold_minus_alpha,method
+0.05,11.353098380826177333619747084035405,4026b4c94f9bd685,4026b4c94f9bd684,4026b4c94f9bd686,0.0,4.17882616199636e-56,4.2660652504796e-17,-2.7496035921192e-17,tilted Laplace inversion and independent root solve
+0.01,15.278483605399095085830086927196238,402e8e9567335294,402e8e9567335293,402e8e9567335295,0.0,4.37749943723921e-56,4.5757951205621e-18,-1.0437432288837e-17,tilted Laplace inversion and independent root solve

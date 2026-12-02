@@ -15,7 +15,7 @@ from pathlib import Path
 import gx2
 import numpy as np
 
-from make_references import write_csv
+from make_references import from_binary64, point_inputs, write_csv
 
 HERE = Path(__file__).resolve().parent
 BACH_COMMIT = "13f3643008d5f3ac3f3f570eba408d2db9e7469c"
@@ -24,6 +24,7 @@ SEED_BASE = 58013
 SEEDS_PER_POINT = 8
 BACH_TIMEOUT = 5
 AUTO_RAY_TIMEOUT = 8
+BACH_BITS = 512
 
 
 def array_scalar(value):
@@ -37,6 +38,8 @@ def base_row(point, method):
         "log_relative_bound": None, "terms": None,
         "log_guard_lower": None, "log_guard_upper": None, "roundoff_guard": None,
         "precision_limited": None, "roundoff_certified": None,
+        "q_used_binary64": None, "weights_used_binary64": None,
+        "df_used_binary64": None, "rel_tol_used_binary64": None,
         "tolerance_met": None, "status": "not_run", "elapsed_ms": None, "timed_calls": None,
         "raw_value": None, "raw_encoding": None, "fault": None, "reported_error": None,
         "integration_terms": None, "requested_abs_tol": None,
@@ -73,7 +76,7 @@ def run_gx2(point, method, weights, df, seed=None, n_rays=RAYS):
     dim = int(sum(df))
     auto = method == "gx2_log_ray_auto"
     force_mc = seed is not None and dim <= 4
-    qt = float(point["q"])
+    qt = from_binary64(point["q_binary64"])
     if ruben:
         row["settings"] = "method=ruben; n_ruben=1000; internal absolute mass tolerance"
     elif auto:
@@ -161,8 +164,8 @@ def sampled_ray(point, weights, df, seeds):
     return row, evidence
 
 
-def run_bach(point, executable, work, weights, df, precision=8):
-    row = base_row(point, "bach")
+def run_bach(point, executable, work, weights, df, precision=8, bits=BACH_BITS):
+    row = base_row(point, "bach" if bits == BACH_BITS else f"bach_f{bits}")
     if any(d != int(d) for d in df):
         row["status"] = "unsupported_fractional_df"
         return row
@@ -171,13 +174,15 @@ def run_bach(point, executable, work, weights, df, precision=8):
         return row
     terms = [f"{w:.17g}" for w, d in zip(weights, df, strict=True) for _ in range(int(d))]
     infile, outfile = work / "in.txt", work / "out.tsv"
-    infile.write_text(" ".join([*terms, point["q"]]) + "\n", encoding="ascii")
+    q = from_binary64(point["q_binary64"])
+    infile.write_text(" ".join([*terms, f"{q:.17g}"]) + "\n", encoding="ascii")
     outfile.unlink(missing_ok=True)
-    row["settings"] = f"batch mode; -e {precision} -c 17; time cap={BACH_TIMEOUT}s"
+    row["settings"] = f"batch mode; -e {precision} -c 17 -f {bits}; time cap={BACH_TIMEOUT}s"
     start = time.perf_counter()
     try:
         proc = subprocess.run(
-            [str(executable), "-i", "in.txt", "-o", "out.tsv", "-e", str(precision), "-c", "17"],
+            [str(executable), "-i", "in.txt", "-o", "out.tsv", "-e", str(precision),
+             "-c", "17", "-f", str(bits)],
             cwd=work, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
             check=False, timeout=BACH_TIMEOUT
         )
@@ -215,8 +220,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="bach-") as name:
         work = Path(name)
         for i, point in enumerate(points):
-            weights = list(map(float, point["weights"].split("|")))
-            df = list(map(float, point["df"].split("|")))
+            _, weights, df = point_inputs(point)
             rows.append(run_gx2(point, "gx2_ruben", weights, df))
             ray, trials = sampled_ray(point, weights, df, point_seeds(point, i))
             rows.append(ray)
@@ -225,12 +229,14 @@ def main():
             # above that range the fixed-budget sampled row is the native route.
             if sum(df) <= 4:
                 rows.append(run_gx2(point, "gx2_log_ray_auto", weights, df))
+            rows.append(run_bach(point, executable, work, weights, df, bits=256))
             rows.append(run_bach(point, executable, work, weights, df))
     assert len({trial["seed"] for trial in ray_trials}) == len(ray_trials)
     write_csv(HERE / "external_results.csv", rows)
     write_csv(HERE / "ray_replicates_raw.csv", ray_trials)
     versions = [f"Python={platform.python_version()}"]
-    versions += [f"{pkg}={version(pkg)}" for pkg in ("gx2", "mpmath", "numpy", "scipy")]
+    packages = ("gx2", "mpmath", "numpy", "python-flint", "scipy")
+    versions += [f"{pkg}={version(pkg)}" for pkg in packages]
     versions.append(f"BACH={BACH_COMMIT if executable is not None else 'unavailable'}")
     (HERE / "environment-python.txt").write_text("\n".join(versions) + "\n", encoding="ascii")
 

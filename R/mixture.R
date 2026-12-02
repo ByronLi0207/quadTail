@@ -6,8 +6,10 @@ mixture_tails <- function(x, r, shape, lp, log_tol, cap, method) {
     log_shape <- log(shape)
     log_max_p <- max(lp)
     ratio_rule <- method %in% c("ratio", "ratio_tight")
+    # Log-concavity allows real shapes. Keep the adjacent unit shift
+    # resolvable throughout the term budget.
     adjacent <- method == "ratio_tight" && all(shape >= 1) &&
-        r >= 1 && r == floor(r) && r <= 2 ^ .Machine$double.digits - cap - 1
+        r <= 2 ^ .Machine$double.digits - cap - 1
     extra <- as.double(ratio_rule) + as.double(adjacent)
     # Stay strictly inside the moment domain, also when the radius is tiny.
     radius <- -log_max_p * (1 - 8 * .Machine$double.eps)

@@ -200,18 +200,28 @@ The benchmarks time each rule's complete call, including its bound evaluation.
 When each active negative-binomial shape is at least one, its adjacent
 coefficient ratio $p_i(r_i+k)/(k+1)$ is nonincreasing in $k$. Independent
 convolution preserves log-concavity, so the ratios $a_{k+1}/a_k$
-are also nonincreasing. For integer total shape $r$, the gamma survival
-ratios likewise decrease along $a=r+k$. Writing
-$H_{a+1}/H_a=1+h_a$ with $h_a=x^a/(a!H_a)$ gives
-$1/h_a=\sum_{j=1}^a a!x^{-j}/(a-j)!$. The existing summands increase
-with $a$ and another positive summand enters each step. The resulting
-terms $T_k=a_kS_{r+k}$ are log-concave in $k$. [Convolution theorem](https://doi.org/10.1016/0095-8956%2874%2990071-9)
+are also nonincreasing. For every real $a>0$ and $x>0$, write
+
+$$
+I_a(x)=\int_0^\infty e^{-t}(1+t/x)^{a-1}\,dt,\qquad
+S_a(x)=\frac{e^{-x}x^{a-1}}{\Gamma(a)} I_a(x).
+$$
+
+The gamma recurrence gives
+$S_{a+1}(x)/S_a(x)=1+x/\{a I_a(x)\}$. At fixed $x$,
+the integrand increases with $a$, so $a I_a(x)$ increases and the
+survival ratio decreases along any sequence $a=r+k$ with $r>0$.
+It follows that the product terms $T_k=a_k S_{r+k}$ are log-concave
+in $k$ whenever the active count shapes are at least one.
+[Incomplete-gamma recurrence](https://dlmf.nist.gov/8.8.E6)
+· [Convolution theorem](https://doi.org/10.1016/0095-8956%2874%2990071-9)
 
 The tight ratio rule uses $T_{n+1}/T_n$ as an additional candidate for
-the geometric envelope. The implementation restricts this branch to
-integer-valued degrees of freedom, a positive integer total shape below
-$2^{52}$, and active count shapes at least one after pooling equal
-weights. It evaluates the candidate from differences of the coefficient
+the geometric envelope. This branch requires active count shapes at
+least one after pooling equal weights. It accepts positive real
+degrees of freedom and reserves the four-term and mass bounds when
+consecutive component shapes cannot be resolved as unit increments.
+It evaluates the candidate from differences of the coefficient
 and survival logs, with padding to reduce sensitivity to cancellation
 when the ratio is nearly one. The geometric denominator is evaluated
 as $\log(1-\exp(\log\rho_n))$ using stable log-domain operations.
@@ -229,6 +239,14 @@ lower-bounds the optimized joint and mass bounds at those caps and
 checks that the four-term ratio falls back to mass. Both examples
 show where the new tight ratio rule certifies within a budget that
 the joint rule exhausts. [Proof table](../validation/range_proof.csv)
+
+At $q=6000$, changing the degrees of freedom to $(2.01,2,2)$ or
+$(2.1,2,2)$ preserves the tight rule's ability to meet $10^{-8}$
+within 2,550 terms. An independent regression reference conditions on
+the first Gamma variable and integrates the survival of the remaining
+two exponentials. Exponential tilting evaluates each finite Gamma
+integral using a Gamma distribution function.
+[Fractional-shape regression](../tests/test-ratio-tight.R)
 
 ## Interpretation and scope
 
@@ -300,14 +318,43 @@ the minimum of the upper log endpoint and zero preserves inclusion.
 In this case and at exact support the result marks `roundoff_certified`.
 [Exponential special value](https://dlmf.nist.gov/8.4.E5)
 
-The installed example compares guarded endpoints to a natural-log
-cutoff. For an ordinary probability input it further reserves spacing
-around the computed log cutoff. If that cutoff overlaps the guarded
-interval, the example returns undecided. A supplied `log_alpha` is
-interpreted as the binary64 cutoff itself, so it can represent cutoffs
-even when $\exp(\text{log_alpha})$ underflows. Independent closed
-forms check the reported boundary and near-normalization cases.
-[Precision audit](../validation/precision_audit.csv)
+The installed R predicate uses only guarded intervals explicitly
+certified by the support or exponential calculation. For a supplied
+`log_alpha` it compares directly to that binary64 log cutoff. For
+a binary64 probability $\alpha=m2^e$, the predicate decodes the
+mantissa and exponent directly from the bytes and normalizes
+$1\le m<2$. To enclose $\log m$ and $\log 2$, it uses the first
+20 terms of $2\sum_{j\ge0} t^{2j+1}/(2j+1)$ with $t=(m-1)/(m+1)$.
+The omitted tail is at most $2(1/3)^{41}/(41(1-1/9))$.
+The numerator of $t$ is exact by Sterbenz's lemma. In the normal
+range the arithmetic error of each positive term is bounded by fewer
+than 200 unit roundoffs, including the errors in $t$, its powers and
+the denominator. The positive sum adds at most 20 more unit roundoffs.
+Underflowed powers contribute less than 40 minimum normal doubles.
+Both logarithmic sums are below one. Combining them as
+$\log m + e\log 2$, a reserve of
+$512\epsilon(1+|e|)$ also covers their final scaling, addition and
+endpoint rounding. The decision abstains when the certified tail
+and cutoff intervals overlap. [Precision audit](../validation/precision_audit.csv)
+
+## Independent mixture verification
+
+The optional [Arb verifier](../validation/certify_tail.py) reads the
+exact binary64 inputs as rationals, evaluates the positive recurrence
+and normalized incomplete gamma functions with ball arithmetic, and
+bounds the omitted terms. It takes the smaller upper bound from the
+omitted coefficient mass and finitely many feasible forward tilts.
+For the latter, the rational witnesses have
+$1<v<1/p_*$ and
+$u=\min(1,\max(1/v,(r+n)/x))$, so feasibility is independent of
+numerical optimization. The lower endpoint also uses the largest
+individual component survival bound. Closed forms are used for
+two exponentials, and gamma survival directly for equal scales.
+The probability or log cutoff comparison takes place before
+serialization. The returned logarithmic endpoints are converted
+outward and checked against their Arb bounds. An unresolved interval
+produces an undecided result. [Arb arithmetic](https://python-flint.readthedocs.io/en/latest/arb.html)
+· [Verified cases](../validation/tail_certificates.csv)
 
 For comparison, earlier gamma-mixture truncation analysis controls omitted
 coefficient mass uniformly in the threshold. The pointwise joint rule also

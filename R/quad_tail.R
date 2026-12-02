@@ -72,10 +72,6 @@ quad_tail <- function(q, weights, df = 1, rel_tol = 1e-8,
     lp[small < 0.5] <- log1p(-small[small < 0.5])
     if (any(lp >= 0) || any(!is.finite(lp))) return(result)
 
-    if (method == "ratio_tight" &&
-        (any(df != trunc(df)) || r != trunc(r) || r >= 2^52)) {
-        method <- "ratio"
-    }
     evaluated <- mixture_tails(x, r, shape, lp, log(rel_tol), max_terms, method)
     result[target, names(evaluated)] <- evaluated
     add_precision_guard(result, target, x, r, rel_tol, FALSE)

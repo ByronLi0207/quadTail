@@ -13,6 +13,15 @@
 .controls label {
   flex-wrap: wrap;
 }
+.bound-summary {
+  margin: 8px 0 6px;
+}
+.bound-summary p {
+  margin: 0;
+  color: var(--data);
+  font-size: 15px;
+  font-weight: 600;
+}
 .run-details summary {
   color: var(--link);
   cursor: pointer;
@@ -63,5 +72,11 @@
   }
   .spotlight td:nth-child(2) {
     text-align: left;
+  }
+}
+@media (max-width: 350px) {
+  .topbar div {
+    gap: 6px;
+    padding-inline: 12px;
   }
 }

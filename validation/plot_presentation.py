@@ -44,14 +44,14 @@ def render(rows, path, height):
             if error < target:
                 matched.append(name)
     title = (
-        f"At q = 600, three methods have relative error below {target_text}."
+        f"QuadTail, native gx2 and BACH are within {target_text} relative error at q = 600."
         if len(matched) == len(methods)
         else f"At q = 600, the closed-form upper tail is {math.exp(float(row['log_reference'])):.3g}."
     )
     fig, ax = new_figure(
         title,
-        f"Farebrother requested 1e-12 absolute, QuadTail {target_text} relative truncation.",
-        height_px=height, title_chars=39, subtitle_chars=100,
+        r"Upper-tail probability $P(Q > q)$ for $Q = 2.9 \chi^2_2 + 3 \chi^2_2$ with independent terms.",
+        height_px=height, title_chars=43, subtitle_chars=100,
     )
     for text in fig.texts[:2]:
         text.set_fontsize(17)
@@ -61,8 +61,7 @@ def render(rows, path, height):
     ax.set(xlim=(0, 930), ylim=(-65, 1),
            xticks=(0, 150, 300, 450, 600, 750, 900),
            yticks=(-60, -45, -30, -15, 0))
-    ax.set_xlabel(r"Threshold $q$ for $Q = 2.9 \chi^2_2 + 3 \chi^2_2$",
-                  fontsize=11, color=COLORS["dek"], family=SANS)
+    ax.set_xlabel(r"Threshold $q$", fontsize=11, color=COLORS["dek"], family=SANS)
     ax.set_ylabel(r"$\log_{10}$ upper-tail probability", fontsize=11, color=COLORS["dek"],
                   family=SANS)
     ax.tick_params(labelsize=10.5)
@@ -79,10 +78,11 @@ def render(rows, path, height):
         if name in matched:
             ax.scatter([x], [float(row[col]) / math.log(10)], color=COLORS["main"], s=17,
                        zorder=4)
-    ax.annotate(f"{', '.join(matched) or 'Closed form'}  {low:.2f}", (x, low),
+    ax.annotate(f"{', '.join(matched) or 'Closed form'}  {low:.2f}\n"
+                f"QuadTail relative truncation target {target_text}", (x, low),
                 xytext=(-8, -8), textcoords="offset points", ha="right", va="top",
                 fontsize=11, color=COLORS["main"], family=SANS)
-    ax.annotate(f"Farebrother  {high:.2f}", (x, high),
+    ax.annotate(f"Farebrother  {high:.2f}\nAbsolute target 1e-12", (x, high),
                 xytext=(0, 8), textcoords="offset points", ha="center",
                 fontsize=11, color=COLORS["dek"], family=SANS)
     ax.annotate(f"{gap:.2f} orders apart", (x, (low + high) / 2),

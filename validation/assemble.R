@@ -1,15 +1,17 @@
 source("validation/common.R")
-reference <- read.csv("validation/references.csv", stringsAsFactors = FALSE)
-r <- read.csv("validation/r_results.csv", stringsAsFactors = FALSE)
+reference <- read_reference_grid()
+byte_columns <- c(q_used_binary64 = "character", weights_used_binary64 = "character",
+                  df_used_binary64 = "character", rel_tol_used_binary64 = "character")
+r <- read.csv("validation/r_results.csv", stringsAsFactors = FALSE, colClasses = byte_columns)
 external_path <- "validation/external_results.csv"
 if (file.exists(external_path)) {
-    external <- read.csv(external_path, stringsAsFactors = FALSE)
+    external <- read.csv(external_path, stringsAsFactors = FALSE, colClasses = byte_columns)
     stopifnot(identical(names(r), names(external)))
     r <- rbind(r, external)
 }
 
 modes <- c(native_methods, "farebrother", "compquadform_davies",
-           "mgcv_davies", "gx2_ruben", "gx2_log_ray", "gx2_log_ray_auto", "bach")
+           "mgcv_davies", "gx2_ruben", "gx2_log_ray", "gx2_log_ray_auto", "bach_f256", "bach")
 stopifnot(!anyDuplicated(r[c("point_id", "method")]))
 results <- merge(reference, r, by = "point_id")
 results <- results[order(match(results$point_id, reference$point_id),

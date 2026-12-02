@@ -25,9 +25,10 @@ quad_tail(q, weights, df = 1, rel_tol = 1e-8, max_terms = 5000L,
   bound and a geometric bound from adjacent tail terms, when available.
   The latter uses up to four terms from integration by parts of the gamma
   survival integral. \code{"ratio_tight"} also tries the consecutive
-  survival-term ratio when the integer-valued input degrees of freedom
-  give an exact integer total shape below \eqn{2^{52}} and each active
-  mixing shape is at least one. Otherwise it uses the four-term rule.}
+  survival-term ratio when each active mixing shape is at least one
+  and unit shape increments remain distinguishable in binary64.
+  Positive real degrees of freedom are supported. Otherwise it uses
+  the four-term rule.}
 }
 \description{
   Evaluate \eqn{P(Q > q)} for a positive weighted sum of independent
@@ -68,6 +69,9 @@ quad_tail(q, weights, df = 1, rel_tol = 1e-8, max_terms = 5000L,
   round-to-nearest, the widened interval bounds the mathematical log tail.
   In the general case, the reserve is diagnostic. It supplies no
   error bound for coefficient recurrence, gamma tail evaluation or tilting.
+  The installed example abstains when the result is not certified.
+  The optional Arb verifier in the source repository can independently
+  enclose a mixture tail and compare it with a cutoff.
   Extreme weight ratios can require a large term budget. With multiple active scales the
   coefficient recurrence uses quadratic time in the number of terms.
 }

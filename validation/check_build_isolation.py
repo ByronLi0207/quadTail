@@ -10,7 +10,8 @@ import tempfile
 
 def main():
     repo = Path(__file__).resolve().parent.parent
-    scratch = repo / ".work" / "tmp"
+    work = Path(os.environ.get("QUADTAIL_WORK", repo / ".work")).resolve()
+    scratch = work / "tmp"
     scratch.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="check-socket-", dir=scratch) as tmp:
         source = Path(tmp) / "source"

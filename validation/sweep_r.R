@@ -1,7 +1,7 @@
 library(quadTail)
 source("validation/common.R")
 
-reference <- read.csv("validation/references.csv")
+reference <- read_reference_grid()
 rows <- merge(read.csv("validation/sweep_workloads.csv"), reference, by = c("case", "q"))
 caps <- c(8L, 16L, 32L, 128L, 512L, 2048L, 4096L)
 truncation_target <- 1e-12
@@ -10,8 +10,8 @@ grid <- expand.grid(point = seq_len(nrow(rows)), method = native_methods, cap = 
 sweep <- lapply(seq_len(nrow(grid)), function(i) {
     config <- grid[i, ]
     row <- rows[config$point, ]
-    w <- as_vector(row$weights)
-    df <- as_vector(row$df)
+    w <- binary64_vector(row$weights_binary64)
+    df <- binary64_vector(row$df_binary64)
     measured <- time_call(function() quad_tail(
         row$q, w, df, rel_tol = truncation_target, method = config$method,
         max_terms = config$cap

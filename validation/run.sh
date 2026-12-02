@@ -17,12 +17,16 @@ if [ -z "${QUADTAIL_BACH:-}" ] && [ -x "$work/bach/bach" ]; then
 fi
 
 Rscript --vanilla validation/get_data.R
+Rscript --vanilla validation/check_binary64.R
 Rscript --vanilla validation/check_ridge_calibration.R
 Rscript --vanilla validation/check_decisions.R
 Rscript --vanilla validation/precision_audit.R
 "$python" validation/precision_audit.py
 "$python" validation/check_references.py
 "$python" validation/make_references.py
+"$python" validation/check_certificates.py
+"$python" validation/ridge_reference.py
+"$python" validation/check_bach_precision.py
 Rscript --vanilla validation/benchmark.R
 "$python" validation/compare_external.py
 "$python" validation/check_endpoints.py
@@ -32,5 +36,6 @@ Rscript --vanilla validation/ridge_analysis.R
 Rscript --vanilla validation/sweep_r.R
 "$python" validation/sweep_external.py
 Rscript --vanilla validation/sweep_report.R
+"$python" validation/workload_latency.py
 Rscript --vanilla validation/profile_tilts.R
 Rscript --vanilla validation/plot_performance.R
