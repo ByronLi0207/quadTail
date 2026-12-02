@@ -283,6 +283,48 @@ the mixture law fixed. Coefficients, summed shapes and numerical gamma
 survival evaluations have independent rounding errors. Wide weight spectra
 can make the common scale too small for a practical expansion.
 
+## Tails near one and spread weights
+
+For $S_r(x)>1/2$ the partial sums of the upper-tail series approach a
+number near one, and their rounding is absolute. The lower tail has the
+same mixture form,
+
+$$
+P(Q\le q)=\sum_{k\ge 0}c_k\,F_{r+k}(x),
+$$
+
+with $F_a$ the gamma distribution function. Since $F_a(x)$ decreases in
+$a$, the omitted part after $n$ terms is at most $M_nF_{r+n}(x)$. When
+$F_r(x)<1/2$ the implementation sums both series and reports the
+intersection of the two intervals for the log upper tail. The lower-tail
+interval is $[\log(1-C_n-M_nF_{r+n}(x)),\,\log(1-C_n)]$ with $C_n$ the
+partial sum. Its relative rounding is multiplied by the odds
+$C/(1-C)$ in the log upper tail, which is small exactly where the
+upper-tail series is poorly conditioned. An upper-tail endpoint replaces
+a lower-tail endpoint only if it improves on it by more than $16\epsilon$.
+
+A smallest weight $b$ far below the others makes the normalized threshold
+$q/(2b)$ and the mean of the mixing count large, and the series can stop
+at the term limit or leave the supported range. Write $Q=bX+R$ with $X$
+the chi-square variable of the smallest weight and $R$ the remainder.
+Since $bX\ge 0$, and since $Q>q$ requires $R>q-t$ or $bX>t$,
+
+$$
+P(R>q)\;\le\;P(Q>q)\;\le\;P(R>q-t)+P(bX>t),\qquad 0<t<q .
+$$
+
+Both sides need only the series for $R$. The implementation applies this
+when $b$ is at most one sixteenth of the next weight and the series
+left the row open. It takes $t$ so that $P(bX>t)$ is near
+$\text{rel_tol}$ or its square root times the lower bound, keeps the
+smaller upper bound, and intersects with the series interval. The width
+is roughly $t$ times the hazard of $R$ at $q$, so the tolerance is met
+only when $b$ is very small. The status `split` marks these rows, and
+`tolerance_met` reports the final width. For $q=1000$ and weights
+$(1,100,10000)$ with two degrees of freedom each, the series reaches
+5000 terms with probability bounds $[0.348,1]$ and the split bounds
+give $[0.9608,0.9618]$. The closed form is $0.96087$.
+
 ## Precision reserve and decisions
 
 A positive truncated remainder can be smaller than the spacing of the
@@ -301,6 +343,21 @@ $$
 
 The first term covers the fixed-law threshold perturbation described
 above. The second reserves several local floating-point spacings.
+For a series with $n$ included coefficients $c_0,\dots,c_{n-1}$ the
+reserve has a third term,
+
+$$
+g_{\rm sum}=\max\Bigl\{4\,\delta_n,\;
+   \epsilon\Bigl(4(n+8)+\bigl(\textstyle\sum_{k<n}(\log c_k)^2\bigr)^{1/2}\Bigr)\Bigr\}.
+$$
+
+Here $\delta_n$ is the measured defect of the coefficient total. In exact
+arithmetic $\log\sum_{k<n}c_k$ lies between $\log(1-M_n)$ and zero,
+with $M_n$ the bound on the omitted mass, and $\delta_n$ is the distance
+of the computed value from that range. It is observable once $M_n$ is
+below the rounding it is meant to show. The second argument is a
+random-walk scale for rounding in the recurrence, whose steps have
+absolute error near $\epsilon|\log c_k|$.
 `precision_limited` marks a reserve at least $\log(1+\text{rel_tol})$.
 The general weighted-mixture reserve is diagnostic. Error from summing
 shapes, evaluating gamma tails, accumulating coefficients and

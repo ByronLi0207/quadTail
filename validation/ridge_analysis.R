@@ -75,6 +75,18 @@ response_calibration <- do.call(rbind, lapply(seq_len(nrow(critical)), function(
     disagreements <- sum((default == "reject" & accepted) |
                          (default == "do_not_reject" & rejected))
     stopifnot(disagreements == 0)
+    # The helper abstains without a certificate, so that count cannot fail.
+    # Decide from the widened interval as well, and compare every such
+    # decision with the independent bracket.
+    log_cut <- binary64_log_cutoff(cut$alpha)
+    widened <- ifelse(response_tails$log_guard_upper <= log_cut[1L], "reject",
+                      ifelse(response_tails$log_guard_lower > log_cut[2L],
+                             "do_not_reject", "undecided"))
+    widened_disagreements <- sum((widened == "reject" & accepted) |
+                                 (widened == "do_not_reject" & rejected))
+    stopifnot(widened_disagreements == 0,
+              sum(widened == "reject") == sum(rejected),
+              sum(widened == "do_not_reject") == sum(accepted))
     data.frame(
         alpha = cut$alpha, q_critical = cut$q, seed = seed_response, nsim = nsim_response,
         simulated_intercept = intercept, known_sigma = model$sigma,
@@ -85,7 +97,11 @@ response_calibration <- do.call(rbind, lapply(seq_len(nrow(critical)), function(
         default_reject = sum(default == "reject"),
         default_do_not_reject = sum(default == "do_not_reject"),
         default_undecided = sum(default == "undecided"),
-        default_disagreements = disagreements
+        default_disagreements = disagreements,
+        widened_reject = sum(widened == "reject"),
+        widened_do_not_reject = sum(widened == "do_not_reject"),
+        widened_undecided = sum(widened == "undecided"),
+        widened_disagreements = widened_disagreements
     )
 }))
 write_numeric_csv(response_calibration, "validation/ridge_response_calibration.csv")
@@ -153,7 +169,10 @@ for (i in seq_len(nrow(calibration))) {
 for (i in seq_len(nrow(response_calibration))) {
     row <- response_calibration[i, ]
     cat(sprintf(paste0("Gaussian responses at alpha %g: independent %d/%d rejected, ",
-                       "%d undecided, MCSE %.5g. Package default abstained %d times.\n"),
+                       "%d undecided, MCSE %.5g. Package default abstained %d times. ",
+                       "Widened intervals: %d reject, %d do not reject, %d undecided, ",
+                       "%d disagreements.\n"),
                 row$alpha, row$rejections, row$nsim, row$undecided, row$mc_se,
-                row$default_undecided))
+                row$default_undecided, row$widened_reject, row$widened_do_not_reject,
+                row$widened_undecided, row$widened_disagreements))
 }

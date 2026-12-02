@@ -53,7 +53,9 @@ if (rows.length > 0) {
     const series = rows.filter((row) =>
       row.method === method.value && row.max_terms === Number(budget.value));
     const record = series.find((row) => row.q === wanted);
-    const choices = rows.filter((row) => row.method === method.value && row.q === wanted);
+    // The axis covers every rule and budget at this threshold, so the target
+    // line stays in place when the rule or the budget changes.
+    const choices = rows.filter((row) => row.q === wanted);
     document.getElementById("threshold-output").textContent = String(wanted);
     threshold.setAttribute("aria-valuetext", String(wanted));
     const message = record.tolerance_met ? "meeting" : "missing";

@@ -10,14 +10,28 @@ quad_tail <- function(q, weights, df = 1, rel_tol = 1e-8,
     ord <- order(weights)
     w <- weights[ord]
     shape <- rep_len(df, length(w))[ord] / 2
-    exponential <- length(weights) == 1L && df == 2
     normal_shapes <- all(shape >= .Machine$double.xmin)
     groups <- cumsum(c(TRUE, w[-1L] != w[-length(w)]))
     if (anyDuplicated(groups)) {
         shape <- as.numeric(rowsum(shape, groups, reorder = FALSE))
         w <- unique(w)
     }
+    pooled_tail(q, w, shape, normal_shapes, rel_tol, max_terms, method, 0L)
+}
+
+# Evaluate distinct increasing weights with their pooled half-degrees of
+# freedom, then try the split bounds on rows that the series left open.
+pooled_tail <- function(q, w, shape, normal_shapes, rel_tol, max_terms, method, depth) {
+    result <- series_tail(q, w, shape, normal_shapes, rel_tol, max_terms, method)
+    if (!normal_shapes || !is.finite(sum(shape))) return(result)
+    split_bounds(result, q, w, shape, rel_tol, max_terms, method, depth)
+}
+
+series_tail <- function(q, w, shape, normal_shapes, rel_tol, max_terms, method) {
     r <- sum(shape)
+    # One scale with total shape one is an exponential variable, however the
+    # degrees of freedom were entered.
+    exponential <- length(w) == 1L && r == 1
 
     result <- data.frame(
         q = q, log_lower = rep(-Inf, length(q)), log_upper = rep(0, length(q)),
@@ -74,10 +88,83 @@ quad_tail <- function(q, weights, df = 1, rel_tol = 1e-8,
 
     evaluated <- mixture_tails(x, r, shape, lp, log(rel_tol), max_terms, method)
     result[target, names(evaluated)] <- evaluated
-    add_precision_guard(result, target, x, r, rel_tol, FALSE)
+    add_precision_guard(result, target, x, r, rel_tol, FALSE, attr(evaluated, "roundoff"))
 }
 
-add_precision_guard <- function(result, target, x, r, rel_tol, exponential) {
+# Rows that stopped at the term limit, or whose scaling is out of range, get
+# a second pair of bounds when the smallest weight b is well below the next
+# one. With Q = b X + R, where R collects the larger weights,
+#   P(R > q) <= P(Q > q) <= P(R > q - t) + P(b X > t)   for 0 < t < q,
+# and both bounds only need the shorter series for R. The reported interval
+# is the intersection with the series interval.
+split_bounds <- function(result, q, w, shape, rel_tol, max_terms, method, depth) {
+    if (length(w) < 2L || depth >= 3L || w[2L] < 16 * w[1L]) return(result)
+    open <- which(!result$tolerance_met & q > 0 & q < Inf &
+                  result$status %in% c("term_limit", "numeric_limit"))
+    if (!length(open)) return(result)
+    b <- w[1L]
+    a <- shape[1L]
+    eps <- .Machine$double.eps
+    rest <- function(v) pooled_tail(v, w[-1L], shape[-1L], TRUE, rel_tol,
+                                    max_terms, method, depth + 1L)
+    q0 <- q[open]
+    base <- rest(q0)
+    lower <- base$log_lower
+    upper <- guard_upper <- rep(0, length(open))
+    terms <- base$terms
+    for (power in c(1, 0.5)) {
+        # Remove t so that the small part exceeds it with probability near
+        # rel_tol^power times the lower bound.
+        k <- suppressWarnings(stats::qgamma(pmin(lower, 0) + power * log(rel_tol), a,
+                                            lower.tail = FALSE, log.p = TRUE))
+        shifted <- q0 - 2 * b * k
+        ok <- which(is.finite(lower) & is.finite(k) & shifted > 0 & shifted < q0)
+        if (!length(ok)) next
+        # The represented shift, shortened so that rounding cannot overstate it.
+        scaled <- ((q0[ok] - shifted[ok]) / b) / 2 * (1 - 4 * eps)
+        small <- gamma_logtail(scaled, a)
+        part <- rest(shifted[ok])
+        candidate <- pmin(0, log_add(part$log_upper, small))
+        pad <- eps * (scaled + max(0, 1 - a)) + 8 * eps * pmax(1, abs(small))
+        better <- is.finite(small) & candidate < upper[ok]
+        j <- ok[better]
+        upper[j] <- candidate[better]
+        guard_upper[j] <- pmin(0, log_add(part$log_guard_upper[better],
+                                          small[better] + pad[better]))
+        terms[j] <- base$terms[j] + part$terms[better]
+    }
+
+    old_lower <- result$log_lower[open]
+    old_upper <- result$log_upper[open]
+    raise <- lower > old_lower
+    cut <- upper < old_upper
+    new_lower <- ifelse(raise, lower, old_lower)
+    new_upper <- ifelse(cut, upper, old_upper)
+    use <- (raise | cut) & new_lower <= new_upper
+    if (!any(use)) return(result)
+    i <- open[use]
+    new_lower <- new_lower[use]
+    new_upper <- new_upper[use]
+    guard_lower <- ifelse(raise, base$log_guard_lower, result$log_guard_lower[open])[use]
+    guard_upper <- ifelse(cut, guard_upper, result$log_guard_upper[open])[use]
+    remainder <- new_upper + ifelse(new_lower < new_upper, log1mexp(new_lower - new_upper), -Inf)
+    result$log_lower[i] <- new_lower
+    result$log_upper[i] <- new_upper
+    result$log_remainder_bound[i] <- remainder
+    result$log_relative_bound[i] <- remainder - new_lower
+    result$terms[i] <- result$terms[i] + terms[use]
+    result$tolerance_met[i] <- new_upper - new_lower <= log1p(rel_tol)
+    result$status[i] <- "split"
+    result$log_guard_lower[i] <- guard_lower
+    result$log_guard_upper[i] <- guard_upper
+    result$roundoff_guard[i] <- pmax(new_lower - guard_lower, guard_upper - new_upper)
+    result$precision_limited[i] <- !(result$roundoff_guard[i] < log1p(rel_tol))
+    result$roundoff_certified[i] <- FALSE
+    result
+}
+
+add_precision_guard <- function(result, target, x, r, rel_tol, exponential,
+                                roundoff = NULL) {
     finite <- result$status[target] != "numeric_limit"
     i <- target[finite]
     x <- x[finite]
@@ -96,10 +183,20 @@ add_precision_guard <- function(result, target, x, r, rel_tol, exponential) {
     # shapes. The spacing reserve is diagnostic for the general evaluator.
     normalization <- eps * (x + max(0, 1 - r))
     padding <- normalization + 8 * eps * pmax(1, abs(lower), abs(upper))
-    result$roundoff_guard[i] <- padding
-    result$precision_limited[i] <- padding >= log1p(rel_tol)
-    result$log_guard_lower[i] <- lower - padding
-    result$log_guard_upper[i] <- pmin(0, upper + padding)
+    pad_lower <- pad_upper <- padding
+    if (!is.null(roundoff)) {
+        # Add the estimated relative error of the accumulated series. An
+        # endpoint taken from the lower-tail series carries that error scaled
+        # by the odds of the lower tail.
+        direct <- padding + roundoff$relative[finite]
+        complement <- roundoff$complement[finite]
+        pad_lower <- ifelse(roundoff$lower_from_complement[finite], complement, direct)
+        pad_upper <- ifelse(roundoff$upper_from_complement[finite], complement, direct)
+    }
+    result$roundoff_guard[i] <- pmax(pad_lower, pad_upper)
+    result$precision_limited[i] <- !(result$roundoff_guard[i] < log1p(rel_tol))
+    result$log_guard_lower[i] <- lower - pad_lower
+    result$log_guard_upper[i] <- pmin(0, upper + pad_upper)
     binary64 <- .Machine$double.base == 2 && .Machine$double.digits == 53 &&
         .Machine$double.rounding %in% c(2L, 5L)
     result$roundoff_certified[i] <- exponential && binary64

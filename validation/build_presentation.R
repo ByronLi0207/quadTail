@@ -4,8 +4,25 @@
 demo_weights <- c(2.9, 3)
 curve_segments <- 2048L
 
+# R's decimal parser can return the neighbouring double for a 17-digit
+# string. Choose the double whose 17-digit text equals the stored text.
+exact_numeric <- function(text) {
+    x <- suppressWarnings(as.numeric(text))
+    for (i in which(is.finite(x) & sprintf("%.17g", x) != text)) {
+        step <- 2 ^ (floor(log2(abs(x[i]))) - 52)
+        near <- x[i] + c(-2, -1, 1, 2) * step
+        hit <- near[sprintf("%.17g", near) == text[i]]
+        stopifnot(length(hit) == 1L)
+        x[i] <- hit
+    }
+    x
+}
+
 make_demo <- function() {
-    accuracy <- read.csv("validation/accuracy.csv", stringsAsFactors = FALSE)
+    stored <- c("q", "log_reference", "log_estimate")
+    accuracy <- read.csv("validation/accuracy.csv", stringsAsFactors = FALSE,
+                         colClasses = structure(rep("character", length(stored)), names = stored))
+    accuracy[stored] <- lapply(accuracy[stored], exact_numeric)
     example <- accuracy[accuracy$case == "near_equal_df2", ]
     thresholds <- sort(unique(example$q[is.finite(example$log_reference)]))
     df <- c(2, 2)

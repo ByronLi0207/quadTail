@@ -22,6 +22,8 @@ Rscript --vanilla validation/check_ridge_calibration.R
 Rscript --vanilla validation/check_decisions.R
 Rscript --vanilla validation/precision_audit.R
 "$python" validation/precision_audit.py
+"$python" validation/make_extreme_references.py
+Rscript --vanilla validation/check_extremes.R
 "$python" validation/check_references.py
 "$python" validation/make_references.py
 "$python" validation/check_certificates.py

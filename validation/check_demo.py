@@ -201,6 +201,9 @@ def verify_display_regressions(page, thresholds, assets):
     assert full < target < limited
     assert float(page.locator("#bound-target").get_attribute("x1")) == target
     budget.select_option("5000")
+    for rule in ("mass", "ratio", "ratio_tight", "joint"):
+        method.select_option(rule)
+        assert float(page.locator("#bound-target").get_attribute("x1")) == target, rule
     print(f"Outward q=600 ratio [{low}, {high}] includes the closed form. "
           f"At q=6000 joint endpoints are distinct [{low_deep}, {high_deep}].")
     print(f"q=600 bound mark crosses the fixed target x={target:.2f} "

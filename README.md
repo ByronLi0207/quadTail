@@ -24,12 +24,16 @@ quad_tail(q = 600, weights = c(2.9, 3), df = 2, max_terms = 4)
 
 Use `?quad_tail` for arguments and return values. Use the log endpoints
 directly when the probability underflows. `status` reports `converged`,
-`term_limit`, `exact` or `numeric_limit`. For `exact`, the series was
-unnecessary, for example with equal weights. `tolerance_met` covers series
+`term_limit`, `exact`, `split` or `numeric_limit`. For `exact`, the series was
+unnecessary, for example with equal weights. For `split`, the series stopped
+at the term limit or the scaling was out of range, and the interval comes
+from bounds that leave out a smallest weight at most one sixteenth of the
+next one. When the upper tail exceeds one half, the lower-tail series is
+summed as well, so a tail such as 1 − 2.5 × 10<sup>−24</sup> keeps its digits. `tolerance_met` covers series
 truncation and the endpoints are evaluated in double precision. Positive
 finite thresholds with a normalized value below the normal double range or
 at least $2^{26}$ return `numeric_limit` and the trivial probability
-interval if no terms were evaluated. The `log_guard_lower` and
+interval if no terms were evaluated and the split bounds do not apply. The `log_guard_lower` and
 `log_guard_upper` fields widen the returned endpoints as a precision diagnostic.
 `precision_limited` identifies when the log-scale reserve reaches the
 requested error budget. The `roundoff_certified` flag applies to exact

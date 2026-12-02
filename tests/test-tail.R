@@ -65,13 +65,16 @@ ellipse <- quad_tail(q, c(1, 3))
 stopifnot(all(ellipse$tolerance_met), all(ellipse$log_lower <= polar + 2e-12),
           all(ellipse$log_upper >= polar - 2e-12))
 
-# A highly spread spectrum can still return a useful interval under a cap.
+# A highly spread spectrum stops at the cap. The interval then comes from
+# the two larger weights and stays inside the series interval.
 wide <- quad_tail(40, c(1e-6, 0.4, 1), c(1, 2, 1), max_terms = 128)
-stopifnot(wide$status == "term_limit", !wide$tolerance_met,
-          wide$terms == 128, is.finite(wide$log_lower), wide$log_upper <= 0)
+larger <- quad_tail(40, c(0.4, 1), c(2, 1), max_terms = 128)
+stopifnot(wide$status == "split", !wide$tolerance_met, larger$tolerance_met,
+          wide$log_lower == larger$log_lower, wide$log_upper > wide$log_lower,
+          wide$log_upper - wide$log_lower < 1e-4, wide$terms > 128)
 outside <- quad_tail(c(-1, 1, Inf), c(1e-300, 1e300))
-stopifnot(identical(outside$status, c("exact", "numeric_limit", "exact")),
-          identical(outside$log_lower, c(0, -Inf, -Inf)),
+stopifnot(identical(outside$status, c("exact", "split", "exact")),
+          outside$log_lower[c(1, 3)] == c(0, -Inf), outside$log_lower[2] < 0,
           identical(outside$log_upper, c(0, 0, -Inf)))
 
 # Avoid overflow or underflow when weights and thresholds share extreme units.

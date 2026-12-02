@@ -1,3 +1,25 @@
+# quadTail 0.1.4
+
+- Sum the lower-tail series as well when the upper tail exceeds one half.
+  Tails within 1e-20 of one are now resolved. The upper-tail series alone
+  returned an error of 1e-14 to 1e-11 in the log tail for such inputs without
+  a precision flag.
+- Add split bounds for rows that stop at the term limit or fall outside the
+  scaling range when the smallest weight is at most one sixteenth of the
+  next one. For `q = 1000` and weights `(1, 100, 10000)` the probability
+  interval changes from [0.348, 1] to [0.9608, 0.9618]. The new status is
+  `split`.
+- Include an estimate of accumulated coefficient rounding in the reserve,
+  using the measured defect of the coefficient total where it is observable.
+  On 741 closed-form stress cases every widened interval now contains the
+  reference. The previous release missed it in 70.
+- Recognize one scale with two total degrees of freedom as exponential after
+  pooling, so equal weights entered separately get the same certificate.
+- Compare decisions from the widened interval with the independent critical
+  values in the ridge simulation. Parse stored 17-digit decimals exactly in
+  the presentation build. Keep the target line of the demo's bound chart
+  fixed across rules.
+
 # quadTail 0.1.3
 
 - Restrict the example's decisions to certified endpoints. Add a separate
