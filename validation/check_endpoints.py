@@ -8,7 +8,7 @@ from mpmath import mp
 
 
 HERE = Path(__file__).resolve().parent
-METHODS = ("joint", "mass", "ratio")
+METHODS = ("joint", "mass", "ratio", "ratio_tight")
 
 
 def read_rows(name):
@@ -23,6 +23,7 @@ def main():
         slack = mp.mpf("2e-11")
         rows = []
         strict = Counter()
+        guarded = Counter()
         for row in read_rows("r_results.csv"):
             method = row["method"]
             if method not in METHODS:
@@ -32,13 +33,20 @@ def main():
             low = mp.mpf(float(row["log_lower"])) - value
             high = mp.mpf(float(row["log_upper"])) - value
             contains = low <= 0 <= high
+            guard_low = mp.mpf(float(row["log_guard_lower"])) - value
+            guard_high = mp.mpf(float(row["log_guard_upper"])) - value
+            contains_guarded = guard_low <= 0 <= guard_high
             strict[method] += contains
+            guarded[method] += contains_guarded
             rows.append({
                 "point_id": row["point_id"], "method": method,
                 "log_lower_minus_reference": mp.nstr(low, 20),
                 "log_upper_minus_reference": mp.nstr(high, 20),
                 "relative_error_of_lower": mp.nstr(abs(mp.expm1(low)), 20),
                 "inside": contains, "inside_with_log_slack": low <= slack and high >= -slack,
+                "log_guard_lower_minus_reference": mp.nstr(guard_low, 20),
+                "log_guard_upper_minus_reference": mp.nstr(guard_high, 20),
+                "inside_guarded": contains_guarded,
                 "log_slack": mp.nstr(slack),
             })
         assert len(rows) == len(reference) * len(METHODS)
@@ -49,8 +57,10 @@ def main():
         writer.writeheader()
         writer.writerows(rows)
     counts = ", ".join(f"{method} {strict[method]}/{len(reference)}" for method in METHODS)
+    guarded_counts = ", ".join(f"{method} {guarded[method]}/{len(reference)}" for method in METHODS)
     print(f"Strict comparisons to 35-digit references: {counts}.")
     print(f"All {len(rows)} endpoint pairs pass with 2e-11 log-scale slack.")
+    print(f"Empirical guarded endpoints against 35-digit references: {guarded_counts}.")
 
 
 if __name__ == "__main__":

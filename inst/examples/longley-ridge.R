@@ -15,7 +15,7 @@ q <- sum(weights * scores^2)
 
 at_budget <- function(budget, alpha) {
     ans <- quad_tail(q, weights, max_terms = budget)
-    data.frame(alpha = alpha, decision = interval_decision(ans, alpha), ans)
+    data.frame(alpha = alpha, decision = interval_decision(ans, alpha = alpha), ans)
 }
 
 # Compare the whole interval with a pre-specified threshold.

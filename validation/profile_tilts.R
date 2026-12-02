@@ -32,6 +32,6 @@ profile <- function(spec, method) {
     )
 }
 
-evidence <- lapply(specs, function(spec) do.call(rbind, lapply(c("joint", "mass", "ratio"),
+evidence <- lapply(specs, function(spec) do.call(rbind, lapply(native_methods,
                                                              profile, spec = spec)))
 write_numeric_csv(do.call(rbind, evidence), "validation/tilt_profile.csv")

@@ -34,8 +34,10 @@ def base_row(point, method):
     return {
         "point_id": point["point_id"], "method": method, "log_estimate": None,
         "log_lower": None, "log_upper": None, "log_remainder_bound": None,
-        "log_relative_bound": None, "terms": None, "tolerance_met": None,
-        "status": "not_run", "elapsed_ms": None, "timed_calls": None,
+        "log_relative_bound": None, "terms": None,
+        "log_guard_lower": None, "log_guard_upper": None, "roundoff_guard": None,
+        "precision_limited": None, "roundoff_certified": None,
+        "tolerance_met": None, "status": "not_run", "elapsed_ms": None, "timed_calls": None,
         "raw_value": None, "raw_encoding": None, "fault": None, "reported_error": None,
         "integration_terms": None, "requested_abs_tol": None,
         "diagnostics": "", "settings": "",
@@ -62,7 +64,7 @@ def alarm(_signum, _frame):
     raise TimeoutError
 
 
-def run_gx2(point, method, weights, df, seed=None):
+def run_gx2(point, method, weights, df, seed=None, n_rays=RAYS):
     row = base_row(point, method)
     ruben = method == "gx2_ruben"
     if not ruben and any(d != int(d) for d in df):
@@ -82,7 +84,7 @@ def run_gx2(point, method, weights, df, seed=None):
     else:
         row["settings"] = (
             f"method=ray; precision=log; strategy=sampled; force_mc={force_mc}; "
-            f"n_rays={RAYS}"
+            f"n_rays={n_rays}"
         )
 
     def call():
@@ -94,7 +96,7 @@ def run_gx2(point, method, weights, df, seed=None):
             return gx2.cdf(*params, side="upper", method="ray", full_output=True,
                            precision="log")
         return gx2.cdf(*params, side="upper", method="ray", full_output=True,
-                       precision="log", n_rays=RAYS,
+                       precision="log", n_rays=n_rays,
                        rng=np.random.default_rng(seed), force_mc=force_mc)
 
     attempts = 3 if ruben else 1
@@ -159,7 +161,7 @@ def sampled_ray(point, weights, df, seeds):
     return row, evidence
 
 
-def run_bach(point, executable, work, weights, df):
+def run_bach(point, executable, work, weights, df, precision=8):
     row = base_row(point, "bach")
     if any(d != int(d) for d in df):
         row["status"] = "unsupported_fractional_df"
@@ -171,11 +173,11 @@ def run_bach(point, executable, work, weights, df):
     infile, outfile = work / "in.txt", work / "out.tsv"
     infile.write_text(" ".join([*terms, point["q"]]) + "\n", encoding="ascii")
     outfile.unlink(missing_ok=True)
-    row["settings"] = f"batch mode; -e 8 -c 17; time cap={BACH_TIMEOUT}s"
+    row["settings"] = f"batch mode; -e {precision} -c 17; time cap={BACH_TIMEOUT}s"
     start = time.perf_counter()
     try:
         proc = subprocess.run(
-            [str(executable), "-i", "in.txt", "-o", "out.tsv", "-e", "8", "-c", "17"],
+            [str(executable), "-i", "in.txt", "-o", "out.tsv", "-e", str(precision), "-c", "17"],
             cwd=work, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
             check=False, timeout=BACH_TIMEOUT
         )

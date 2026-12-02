@@ -3,24 +3,15 @@
 # Public benchmark provenance: https://www.itl.nist.gov/div898/strd/general/faq.html
 # Distributed with R under https://www.r-project.org/Licenses/
 # Only derived scores and eigenweights are written to this repository.
-data <- datasets::longley
-response <- data[["Employed"]]
-design <- scale(data[setdiff(names(data), "Employed")])
-sv <- svd(design, nv = 0L)
-singular_sq <- sv$d^2
-penalty <- min(singular_sq)
-weight <- singular_sq / (singular_sq + penalty)
-
-# The assumed known null standard deviation is one in the data's response
-# units (thousands). Under the null the response has an unknown intercept
-# and independent Gaussian errors. The centered design removes the intercept.
-sigma <- 1
-scores <- drop(crossprod(sv$u, (response - mean(response)) / sigma))
-observed_q <- sum(weight * scores^2)
+source("validation/ridge_model.R")
+model <- ridge_model()
+centered <- (model$response - mean(model$response)) / model$sigma
+scores <- drop(crossprod(model$basis, centered))
+observed_q <- sum(model$weight * scores^2)
 write.csv(
-    data.frame(component = seq_along(weight), weight = sprintf("%.17g", weight),
+    data.frame(component = seq_along(model$weight), weight = sprintf("%.17g", model$weight),
                df = 1, observed_q = sprintf("%.17g", observed_q),
-               ridge_penalty = sprintf("%.17g", penalty), known_sigma = sigma,
-               design_rows = nrow(design), design_columns = ncol(design)),
+               ridge_penalty = sprintf("%.17g", model$penalty), known_sigma = model$sigma,
+               design_rows = nrow(model$design), design_columns = ncol(model$design)),
     "validation/ridge_inputs.csv", row.names = FALSE, quote = FALSE
 )

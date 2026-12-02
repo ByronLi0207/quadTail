@@ -1,4 +1,5 @@
 # Lightweight regressions for the shared Longley decision rule.
+library(quadTail)
 source("inst/examples/decision-rule.R")
 source("validation/decision_helpers.R")
 
@@ -8,12 +9,21 @@ enclosure <- function(lo, hi, status = "converged") {
     data.frame(log_lower = lo, log_upper = hi, status = status)
 }
 stopifnot(
-    interval_decision(enclosure(cutoff, cutoff), alpha) == "reject",
-    interval_decision(enclosure(cutoff - 1, cutoff), alpha) == "reject",
+    interval_decision(enclosure(cutoff, cutoff), alpha) == "undecided",
+    interval_decision(enclosure(cutoff - 1, cutoff), alpha) == "undecided",
     interval_decision(enclosure(cutoff, cutoff + 1), alpha) == "undecided",
+    interval_decision(enclosure(cutoff - 2, cutoff - 1), alpha) == "reject",
     interval_decision(enclosure(cutoff + 1, cutoff + 2), alpha) == "do_not_reject",
     interval_decision(enclosure(cutoff - 2, cutoff - 1, "numeric_limit"), alpha) == "undecided"
 )
+stopifnot(
+    interval_decision(quad_tail(5.991464547107982, 1, 2), alpha = 0.05) == "undecided",
+    interval_decision(quad_tail(4, 0.5, 2), alpha = 0.01831563888873418) == "undecided",
+    interval_decision(quad_tail(6000, 3, 2), log_alpha = -400 * log(10)) == "reject"
+)
+invalid_alpha <- tryCatch(interval_decision(enclosure(-1002, -1000), alpha = 0),
+                          error = identity)
+stopifnot(inherits(invalid_alpha, "error"), grepl("log_alpha", conditionMessage(invalid_alpha)))
 
 point <- function(p, status = "fault_0", abs_tol = 1e-12) {
     data.frame(log_estimate = log(p), status = status, requested_abs_tol = abs_tol)

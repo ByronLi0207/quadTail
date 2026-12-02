@@ -5,6 +5,10 @@ mixture_tails <- function(x, r, shape, lp, log_tol, cap, method) {
     active_shape <- sum(shape)
     log_shape <- log(shape)
     log_max_p <- max(lp)
+    ratio_rule <- method %in% c("ratio", "ratio_tight")
+    adjacent <- method == "ratio_tight" && all(shape >= 1) &&
+        r >= 1 && r == floor(r) && r <= 2 ^ .Machine$double.digits - cap - 1
+    extra <- as.double(ratio_rule) + as.double(adjacent)
     # Stay strictly inside the moment domain, also when the radius is tiny.
     radius <- -log_max_p * (1 - 8 * .Machine$double.eps)
     count_mean <- function(s) sum(shape / expm1(-(lp + s)))
@@ -20,8 +24,8 @@ mixture_tails <- function(x, r, shape, lp, log_tol, cap, method) {
     checkpoints <- unique(c(floor(1.075 ^ seq.int(0, ceiling(log(cap, 1.075)))),
                             cap))
     for (n in as.integer(checkpoints[checkpoints <= cap])) {
-        # The ratio rule uses the first omitted coefficient as well.
-        need <- n + as.integer(method == "ratio")
+        # Ratio rules may use one or two coefficients beyond the partial sum.
+        need <- n + extra
         have <- length(log_mass)
         if (have < need) {
             k <- seq.int(have, need - 1L)
@@ -93,12 +97,30 @@ mixture_tails <- function(x, r, shape, lp, log_tol, cap, method) {
             }
             finite <- is.finite(joint)
             bound[finite] <- pmin(bound[finite], joint[finite])
-        } else if (method == "ratio") {
+        } else if (ratio_rule) {
             # Uniform bound on T_(k+1)/T_k for k >= n, with T_k = a_k S_k.
+            a <- r + n
             rho <- log_max_p + log1p(max(0, (active_shape - 1) / (n + 1))) +
-                log_gamma_ratio_bound(q, r + n)
+                log_gamma_ratio_bound(q, a)
+            first_mass <- log_mass[n + 1]
+            if (adjacent) {
+                first_survival <- gamma_logtail(q, a)
+                next_survival <- gamma_logtail(q, a + 1)
+                next_mass <- log_mass[n + 2]
+                # Use differences within each factor. Pad the subtraction
+                # near a tie so a rounded negative ratio cannot enable a
+                # near-singular geometric envelope on its own.
+                margin <- 8 * .Machine$double.eps *
+                    (1 + abs(first_mass) + abs(next_mass) +
+                     abs(first_survival) + abs(next_survival))
+                tight <- (next_mass - first_mass) +
+                    (next_survival - first_survival) + margin
+                finite <- is.finite(tight)
+                rho[finite] <- pmin(rho[finite], tight[finite])
+            }
             usable <- rho < 0
-            omitted <- log_mass[n + 1L] + gamma_logtail(q[usable], r + n) -
+            survival <- if (adjacent) first_survival[usable] else gamma_logtail(q[usable], a)
+            omitted <- first_mass + survival -
                 log1mexp(rho[usable])
             finite <- which(is.finite(omitted))
             j <- which(usable)[finite]

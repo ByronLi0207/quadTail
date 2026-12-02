@@ -30,10 +30,10 @@ def main():
                 # Bind a short relative path because UNIX socket addresses are limited.
                 browser.bind(".work/browser/SingletonSocket")
                 browser.listen()
-                subprocess.run(["make", "check"], check=True)
+                subprocess.run(["make", "check", "WORK=.work/relative"], check=True)
         finally:
             os.chdir(previous)
-    print("Package build passed with an active socket under .work/.")
+    print("Package build passed with relative WORK and an active socket under .work/.")
 
 
 if __name__ == "__main__":

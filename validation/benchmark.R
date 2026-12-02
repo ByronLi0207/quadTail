@@ -3,31 +3,16 @@ library(quadTail)
 source("validation/common.R")
 
 reference <- read.csv("validation/references.csv", stringsAsFactors = FALSE)
-native <- c("joint", "mass", "ratio")
+native <- native_methods
 comparisons <- c("farebrother", "compquadform_davies", "mgcv_davies")
-as_vector <- function(x) as.numeric(strsplit(x, "|", fixed = TRUE)[[1L]])
-elapsed_seconds <- function() unname(proc.time()[["elapsed"]])
-
-# Warm the call once. For fast calls, use three timed batches long enough
-# to reduce the effect of the millisecond-resolution R elapsed clock.
-time_call <- function(f) {
-    before <- elapsed_seconds()
-    value <- f()
-    startup <- elapsed_seconds() - before
-    reps <- max(1L, min(2500L, ceiling(0.025 / max(startup, 0.00001))))
-    batches <- replicate(3L, {
-        before <- elapsed_seconds()
-        for (i in seq_len(reps)) f()
-        (elapsed_seconds() - before) / reps
-    })
-    list(value = value, ms = 1000 * median(batches), reps = 3L * reps)
-}
 
 reference_row <- function(point, method) {
     data.frame(
         point_id = point$point_id, method = method, log_estimate = NA_real_,
         log_lower = NA_real_, log_upper = NA_real_, log_remainder_bound = NA_real_,
         log_relative_bound = NA_real_, terms = NA_integer_,
+        log_guard_lower = NA_real_, log_guard_upper = NA_real_, roundoff_guard = NA_real_,
+        precision_limited = NA, roundoff_certified = NA,
         tolerance_met = NA, status = "not_run", elapsed_ms = NA_real_,
         timed_calls = NA_integer_, raw_value = NA_real_, raw_encoding = NA_character_,
         fault = NA_integer_, reported_error = NA_real_, integration_terms = NA_integer_,
@@ -46,7 +31,9 @@ benchmark_native <- function(point, method) {
     row <- reference_row(point, method)
     timed <- time_call(function() eval_quad(point, method))
     fields <- c("log_lower", "log_upper", "log_remainder_bound",
-                "log_relative_bound", "terms", "tolerance_met", "status")
+                "log_relative_bound", "terms", "log_guard_lower", "log_guard_upper",
+                "roundoff_guard", "precision_limited", "roundoff_certified",
+                "tolerance_met", "status")
     row[fields] <- timed$value[fields]
     row$log_estimate <- row$log_lower
     row$raw_encoding <- "natural_log"

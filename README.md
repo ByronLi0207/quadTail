@@ -4,7 +4,7 @@
 
 <sub>Closed-form reference and measured package output. [Pointwise data](validation/demo_parity.csv) · [Offline interactive demo](docs/index.html) · [R source](R/quad_tail.R)</sub>
 
-quadTail computes log right-tail intervals for positive weighted central chi-square sums and reports whether series truncation meets a relative error target. Here the closed-form probability is 1.08 × 10<sup>−42</sup>, and the joint rule meets a relative truncation target of 10<sup>−8</sup> in 22 terms, while Farebrother returns 1.89 × 10<sup>−15</sup> at a requested absolute accuracy of 10<sup>−12</sup>. Pass a threshold, weights and degrees of freedom to `quad_tail()` and read the two log endpoints together with the stopping status.
+quadTail computes log right-tail intervals for positive weighted central chi-square sums and reports whether series truncation meets a relative error target. At <em>q</em> = 600, quadTail, native gx2 log-Ray and BACH each agree with the closed-form tail of 1.08 × 10<sup>−42</sup> to the tested relative target of 10<sup>−8</sup>, while Farebrother was run with an absolute target of 10<sup>−12</sup>. Call `quad_tail()` with the threshold, weights and degrees of freedom to get the log endpoints, stopping status and a separate precision diagnostic.
 
 ## Installation and use
 
@@ -29,7 +29,12 @@ unnecessary, for example with equal weights. `tolerance_met` covers series
 truncation and the endpoints are evaluated in double precision. Positive
 finite thresholds with a normalized value below the normal double range or
 at least $2^{26}$ return `numeric_limit` and the trivial probability
-interval if no terms were evaluated.
+interval if no terms were evaluated. The new `log_guard_lower` and
+`log_guard_upper` fields widen the returned endpoints for decision use.
+`precision_limited` identifies when the log-scale reserve reaches the
+requested error budget. The `roundoff_certified` flag applies to exact
+support values and a one-weight chi-square with two degrees of freedom in
+binary64 round-to-nearest. Other guard intervals are diagnostic.
 
 ## Method
 
@@ -53,28 +58,28 @@ $B_n/L_n$ controls the relative truncation error and determines when
 each threshold stops. The mass and adjacent-term rules use the same
 coefficients and survival evaluator. The adjacent-term rule uses up to
 four terms from integration by parts of the gamma integral and may
-evaluate the first omitted term at a checkpoint. The [technical note](paper/truncation.md)
-derives all three rules, explains the optimizer, and proves examples
-where either the joint rule or the tighter ratio rule wins.
+evaluate the first omitted term at a checkpoint. The tight variant checks
+the first two omitted terms on the eligible log-concave domain. The
+[technical note](paper/truncation.md) derives the stopping rules and
+documents when each comparison applies.
 
 ## Validation
 
-The joint, mass and ratio rules met the relative truncation target at 65,
-64 and 67 of 77 reference points, respectively. The grid goes below
-10<sup>−650</sup> and includes wide spectra
-that exhaust the term budget. The pointwise data report raw endpoint
-comparisons and comparisons with a stated floating-point slack. The
-[high-precision endpoint audit](validation/endpoint_precision.csv) uses
-the 35-digit log references without rounding them to binary64.
+The grid goes below 10<sup>−650</sup> and includes wide spectra that
+exhaust the term budget. The joint, mass, four-term ratio and tight
+ratio rules meet the series truncation target at 65, 64, 67 and 67 of 77
+points. The [high-precision endpoint audit](validation/endpoint_precision.csv)
+compares the computed endpoints to 35-digit log references. The
+[decision precision audit](validation/precision_audit.csv) independently
+checks a near-limit weighted tail, two near-cutoff exponential cases and a
+cutoff below the ordinary probability range.
 
-At the threshold in the main figure, joint, mass and ratio stopping
-include 22, 34 and 18 terms, respectively. At the high-shape stress point,
-a cap of 1,168 terms is enough for the tightened ratio rule, while the joint
-rule needs a larger budget. With a different three-scale spectrum, joint
-stopping meets the target at 2,651 terms, while both alternatives exceed
-that budget. The [exact comparisons](validation/range_proof.csv) certify both term budgets. The [performance figure](validation/performance.png)
-and [paired benchmark](validation/paired_work.csv) show how the elapsed
-cost changes across spectra and thresholds.
+At the highlighted threshold, the joint, mass, four-term ratio and tight
+ratio rules include 22, 34, 18 and 18 terms. In the three-scale example at
+$q = 6000$, the tight ratio rule meets the target at a cap of 2,550 terms
+and the joint rule exhausts that budget. The [exact comparisons](validation/range_proof.csv)
+include cases where joint stopping improves upon the simpler rules and
+cases where the tight ratio improves upon joint stopping.
 
 Read the [pointwise estimates, faults and measurements](validation/accuracy.csv)
 and the [validation protocol](validation/README.md). The comparisons include
@@ -87,7 +92,9 @@ relative error below 10<sup>−8</sup>. The Farebrother gap is small on its
 requested absolute scale. The [matched-accuracy timing table](validation/matched_accuracy_timing.csv)
 pairs timings only where both methods meet the independent relative target.
 [Ray variability](validation/ray_variability.csv) gives the separate
-fixed-budget results across independent draws.
+fixed-budget results across independent draws. The [accuracy–time sweep](validation/accuracy_sweep.png)
+retains unmet targets and varies native term caps, ray counts, and BACH
+relative targets with separate single-process and batch timings.
 
 ### Fixed-design ridge score test
 
@@ -97,11 +104,22 @@ with known variance. At a stress cutoff of
 10<sup>−36</sup>, the four-term interval straddles the cutoff and the
 tightened interval lies entirely below it. For the external methods, a zero,
 an unreliable exit or a value near an absolute accuracy limit is left
-undecided. The interval decision uses the convention $p\le\alpha$. The
+undecided. The rule uses the convention $p\le\alpha$ and leaves the
+decision unresolved when a guard endpoint is too close to the cutoff.
+Use `log_alpha` in the example helper for cutoffs below the ordinary
+probability range. The
 [decision cases](validation/ridge_decisions.csv) record both endpoints
 and the comparator statuses. At the ordinary 5% level, the
 [null simulation](validation/ridge_calibration.csv) rejected in 10,062
-of 200,000 replicates, with Monte Carlo standard error 0.00049.
+of 200,000 replicates, with Monte Carlo standard error 0.00049. The
+[response-to-decision simulation](validation/ridge_response_calibration.csv)
+also generates full Gaussian responses, then centers and projects them
+before applying the decision rule.
+
+```r
+source(system.file("examples", "decision-rule.R", package = "quadTail"))
+interval_decision(quad_tail(6000, c(2.9, 3), df = 2), log_alpha = -400 * log(10))
+```
 
 ## Reproduction
 
@@ -109,8 +127,8 @@ of 200,000 replicates, with Monte Carlo standard error 0.00049.
 make all
 ```
 
-The full rebuild uses R, a pinned Python environment managed by uv, a C/C++
-toolchain for the external baselines, and the [comparison setup](validation/setup-comparisons.sh).
+The full rebuild uses R 4.5.2, mgcv 1.9-3 and CPython 3.13.14.
+It needs uv, make and a C/C++ toolchain for external baselines. The [comparison setup](validation/setup-comparisons.sh) runs automatically.
 It keeps libraries, downloads and package check outputs in `.work/`. The
 [validation protocol](validation/README.md) lists the version pins, reference
 methods and timing policies. `make check` runs the source-package check with
@@ -122,8 +140,8 @@ pdfLaTeX on the path, run
 ## Scope and prior work
 
 The interval bounds omitted positive mixture terms in exact arithmetic.
-The finite-precision endpoints have no outward rounding guarantee. Very
-wide spectra can exhaust the term budget, and the general coefficient
+The mixture guard is a floating-point diagnostic. The certified guarded
+cases are marked explicitly in the output. Very wide spectra can exhaust the term budget, and the general coefficient
 recurrence has quadratic time cost. The model requires independent central
 chi-square variables and strictly positive weights.
 

@@ -6,6 +6,9 @@ Run with Playwright and a local installation of Chrome:
 
 import argparse
 import csv
+import math
+from bisect import bisect_right
+from decimal import Decimal, localcontext
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -18,6 +21,7 @@ NUMERICAL_FIELDS = (
     "bach_log", "terms",
 )
 TEXT_FIELDS = ("tolerance_met", "status")
+MAX_CURVE_ERROR_LOG10 = 0.001
 
 
 def local_links(page, root):
@@ -97,7 +101,7 @@ def verify_layout(page, width):
     expected_width = min(920, width - 40)
     assert chart_width == expected_width, f"Figure width {chart_width}, expected {expected_width}"
     assert not page.locator(".run-details").evaluate("(details) => details.open")
-    assert page.locator("nav a[href='#source']").count() == 1
+    assert page.locator("nav a[href='#tail-plot']").count() == 1
     nav_rows = page.locator(".topbar a").evaluate_all(
         "(links) => [...new Set(links.map(link => Math.round(link.getBoundingClientRect().top)))]"
     )
@@ -118,14 +122,67 @@ def verify_layout(page, width):
     return font
 
 
+def closed_form_log10(q):
+    # Independent direct formula in decimal arithmetic, including deep finite tails.
+    with localcontext() as ctx:
+        ctx.prec = 60
+        q = Decimal(str(q))
+        a, b = Decimal("2.9"), Decimal("3")
+        probability = (b * (-q / (2 * b)).exp() - a * (-q / (2 * a)).exp()) / (b - a)
+        return float(probability.log10())
+
+
+def reference_curve_errors(page, domain):
+    # Reconstruct the plotted log-scale curve itself, including line interiors.
+    assert page.locator("#chart polyline").count() == 1
+    coordinates = page.locator('#chart polyline[data-series="reference"]').get_attribute("points")
+    points = [tuple(map(float, point.split(","))) for point in coordinates.split()]
+    xs, ys = zip(*points)
+    ticks = page.locator("#chart [data-log10-tick]").evaluate_all(
+        """(nodes) => nodes.map(node =>
+            [Number(node.getAttribute('y1')), Number(node.dataset.log10Tick)])"""
+    )
+    (y0, f0), (y1, f1) = min(ticks), max(ticks)
+    first, last = domain
+    lo, hi = math.log(first), math.log(last)
+    probes = [2324, first, last] + [math.exp(lo + (hi - lo) * i / 257) for i in range(1, 257)]
+    gaps = []
+    for q in probes:
+        x = xs[0] + (xs[-1] - xs[0]) * (math.log(q) - lo) / (hi - lo)
+        i = min(len(xs) - 2, bisect_right(xs, x) - 1)
+        y = ys[i] + (ys[i + 1] - ys[i]) * (x - xs[i]) / (xs[i + 1] - xs[i])
+        drawn = f0 + (f1 - f0) * (y - y0) / (y1 - y0)
+        gaps.append(abs(drawn - closed_form_log10(q)))
+    return gaps[0], max(gaps)
+
+
+def verify_observations(page, records):
+    plotted = [row for row in records if row["method"] == "joint" and row["max_terms"] == "5000"]
+    for method, column in (("quadtail", "log_lower"), ("farebrother", "farebrother_log")):
+        nodes = page.locator(f'#chart circle[data-series="{method}"]')
+        marked_q = nodes.evaluate_all("(marks) => marks.map(mark => Number(mark.dataset.q))")
+        expected_q = [float(row["q"]) for row in plotted
+                      if row[column] != "NA" and math.isfinite(float(row[column]))]
+        assert marked_q == expected_q, f"{method} dots differ from evaluated thresholds"
+
+
 def inspect_demo(page, docs, assets):
     with (docs / "demo-data.csv").open(newline="") as handle:
         records = list(csv.DictReader(handle))
+    thresholds = [float(row["q"]) for row in records]
+    domain = min(thresholds), max(thresholds)
     url = (docs / "index.html").as_uri()
     heights = {1600: 1200, 390: 1100}
     for width, height in heights.items():
         page.set_viewport_size({"width": width, "height": height})
         page.goto(url, wait_until="networkidle")
+        spot_error, max_error = reference_curve_errors(page, domain)
+        print(f"{width}px reference curve: at q=2324 {spot_error:.8g} log10 units, "
+              f"maximum across 259 probes {max_error:.8g}.", flush=True)
+        if max_error > MAX_CURVE_ERROR_LOG10 and assets:
+            page.screenshot(path=assets / "curve_regression_failure.png")
+        assert max_error <= MAX_CURVE_ERROR_LOG10
+        verify_observations(page, records)
         font = verify_layout(page, width)
         page.evaluate("window.scrollTo(0, 0)")
         if width == 1600 and assets:
@@ -135,10 +192,13 @@ def inspect_demo(page, docs, assets):
             assert page.locator("[data-field='status']").get_attribute("data-value") == "term_limit"
             page.screenshot(path=assets / "demo_term_cap.png")
             page.locator("#budget-select").select_option("5000")
-            page.locator("#method-select").select_option("ratio")
+            page.locator("#method-select").select_option("ratio_tight")
             assert "included terms" in page.locator("#readout").inner_text()
             assert page.locator("[data-field='status']").get_attribute("data-value") == "converged"
             page.screenshot(path=assets / "demo_ratio.png")
+            index = sorted(set(thresholds)).index(1800)
+            page.locator("#threshold").fill(str(index))
+            page.locator("#chart").screenshot(path=assets / "demo_analytic_curve.png")
         elif width == 390:
             slider = page.locator("#threshold")
             start = int(slider.input_value())

@@ -1,7 +1,7 @@
 Package: quadTail
 Type: Package
 Title: Log Upper Tails of Positive Weighted Chi-Square Sums
-Version: 0.1.1
+Version: 0.1.2
 Authors@R: person("ByronLi0207", email = "236154802+ByronLi0207@users.noreply.github.com",
     role = c("aut", "cre"))
 Description: Evaluates the log survival function of a positive weighted sum of

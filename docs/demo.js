@@ -22,11 +22,14 @@ if (rows.length > 0) {
       ". Farebrother returned " + probabilityText(full.farebrother_log) +
       " with an absolute tolerance of 1e-12";
   }
-  const limited = spotlight.find((row) => row.status === "term_limit");
-  document.getElementById("intro-budget").textContent =
-    "The joint rule met the " + scientificText(full.rel_tol) + " relative truncation target " +
-    "after including " + full.terms + " terms. With a budget of " + limited.max_terms +
-    ", the interval remains wider and the calculation reaches its cap.";
+  const comparisons = [
+    ["native gx2", full.default_ray_log], ["BACH", full.bach_log]
+  ].filter(([, estimate]) => Number.isFinite(estimate)).map(([name, estimate]) =>
+    name + " " + scientificText(Math.abs(Math.expm1(estimate - full.log_reference))));
+  const accuracy = "QuadTail uses a " + scientificText(full.rel_tol) + " relative truncation target.";
+  document.getElementById("intro-accuracy").textContent = comparisons.length
+    ? accuracy + " Relative errors against the closed form were " + comparisons.join(" and ") + "."
+    : accuracy;
   document.getElementById("spotlight-records").replaceChildren(
     ...spotlight.map((row) => spotlightRow(row))
   );
@@ -52,7 +55,7 @@ if (rows.length > 0) {
     threshold.setAttribute("aria-valuetext", String(wanted));
     const message = record.tolerance_met ? "meeting" : "missing";
     const suffix = record.terms === 1 ? "included term" : "included terms";
-    readout.textContent = "At q = " + wanted + ", QuadTail returns the log interval [" +
+    readout.textContent = "At q = " + wanted + ", QuadTail returns the natural-log interval [" +
       logText(record.log_lower, 9) + ", " + logText(record.log_upper, 9) + "] with " +
       record.terms + " " + suffix + ", " + message + " the " +
       scientificText(record.rel_tol) + " truncation target.";
@@ -78,7 +81,7 @@ if (rows.length > 0) {
       resultRow("Package status", record.status, "status", record.status)
     );
     document.getElementById("r-call").textContent =
-      "quadTail::quad_tail(" + wanted + ", c(2.9, 3), df = c(2, 2),\n" +
+      "quadTail::quad_tail(" + wanted + ", c(" + DEMO_WEIGHTS.join(", ") + "), df = c(2, 2),\n" +
       '                    rel_tol = 1e-8, max_terms = ' + record.max_terms +
       'L, method = "' + record.method + '")';
     draw(series, record);
@@ -144,6 +147,12 @@ function spotlightRow(row) {
   return tr;
 }
 
+function closedFormLogTail(q) {
+  const [a, b] = DEMO_WEIGHTS;
+  const gap = (b - a) / (2 * a * b);
+  return -q / (2 * b) + Math.log1p(a / (b - a) * -Math.expm1(-gap * q));
+}
+
 function draw(series, selected) {
   const group = document.getElementById("chart-series");
   group.replaceChildren();
@@ -169,7 +178,8 @@ function draw(series, selected) {
   const y = (p) => top + (axisTop - p / Math.LN10) / (axisTop - axisBottom) * (bottom - top);
 
   for (let tick = axisBottom; tick <= axisTop; tick += 100) {
-    add("line", { x1: left, y1: y(tick * Math.LN10), x2: right, y2: y(tick * Math.LN10), stroke: "#e5e5e5" });
+    add("line", { x1: left, y1: y(tick * Math.LN10), x2: right, y2: y(tick * Math.LN10),
+      stroke: "#e5e5e5", "data-log10-tick": tick });
     add("text", { x: left - 10, y: y(tick * Math.LN10) + 4, "text-anchor": "end" }, tick);
   }
   add("text", { x: left, y: 23 }, "Log₁₀ upper-tail probability");
@@ -181,15 +191,22 @@ function draw(series, selected) {
   add("text", { x: (left + right) / 2, y: height - 8, "text-anchor": "middle" },
     "Threshold q (log scale)");
 
-  const exact = series.map((row) => x(row.q) + "," + y(row.log_reference)).join(" ");
-  add("polyline", { points: exact, fill: "none", stroke: ink, "stroke-width": 1.65 });
+  const exact = Array.from({ length: DEMO_CURVE_SEGMENTS + 1 }, (_, j) => {
+    const fraction = j / DEMO_CURVE_SEGMENTS;
+    const q = Math.exp(logMin + fraction * (logMax - logMin));
+    return (left + fraction * (right - left)) + "," + y(closedFormLogTail(q));
+  }).join(" ");
+  add("polyline", { points: exact, fill: "none", stroke: ink, "stroke-width": 1.65,
+    "data-series": "reference" });
   for (const row of series) {
     if (Number.isFinite(row.farebrother_log)) {
       add("circle", { cx: x(row.q), cy: y(row.farebrother_log), r: 3,
+        "data-series": "farebrother", "data-q": row.q,
         stroke: gray, fill: "white", "stroke-width": 1.25 });
     }
     if (Number.isFinite(row.log_lower)) {
-      add("circle", { cx: x(row.q), cy: y(row.log_lower), r: 2.8, fill: blue });
+      add("circle", { cx: x(row.q), cy: y(row.log_lower), r: 2.8, fill: blue,
+        "data-series": "quadtail", "data-q": row.q });
     }
   }
   const cx = x(selected.q);
@@ -202,11 +219,17 @@ function draw(series, selected) {
     if (low - high > 5) {
       add("line", { x1: cx - 5, x2: cx + 5, y1: high, y2: high, stroke: blue, "stroke-width": 2.25 });
     }
-    const labelOnLeft = cx > left + 90;
+    const labelOnLeft = cx > (left + right) / 2;
     add("text", { x: cx + (labelOnLeft ? -10 : 10), y: Math.min(low + 20, bottom - 6),
-      "text-anchor": labelOnLeft ? "end" : "start", "font-weight": "600" },
-      "q = " + selected.q);
+      "text-anchor": labelOnLeft ? "end" : "start", "font-weight": "600",
+      "class": "label-quadtail" },
+      "QuadTail " + (selected.log_lower / Math.LN10).toFixed(2));
   }
+  const referenceQ = selected.q >= 3000 ? 1800 : 4500;
+  add("text", { x: x(referenceQ) - 7, y: y(closedFormLogTail(referenceQ)) + 18,
+    "text-anchor": "end" }, "Closed form");
+  add("text", { x: right, y: 23, "text-anchor": "end", "class": "label-farebrother" },
+    "Farebrother");
   chart.dataset.selectedThreshold = String(selected.q);
 
   function add(tag, attributes, label) {

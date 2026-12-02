@@ -1,3 +1,15 @@
+# quadTail 0.1.2
+
+- Separate truncation status from a log-scale precision reserve and certify
+  guarded intervals for exact support and the single exponential law.
+- Guard near-cutoff decisions and accept a log cutoff below probability
+  range in the installed example.
+- Add a tight adjacent-term rule on the proven log-concave domain.
+- Compare accuracy across computational budgets and independently simulate
+  the ridge response-to-decision workflow.
+- Render the analytic reference curve continuously and resolve relative
+  work directories before staging a package build.
+
 # quadTail 0.1.1
 
 - Flag normalized thresholds outside the supported numerical range and

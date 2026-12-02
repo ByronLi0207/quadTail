@@ -73,6 +73,31 @@ def count_mean(v, p, shape):
     return sum(a * pi * v / (1 - pi * v) for pi, a in zip(p, shape))
 
 
+def optimized_joint_lower(x, n, r, p, shape, partial):
+    # The unique count minimizer is bracketed by the derivative signs.
+    v_low, v_high = F(1), 1 / max(p)
+    assert count_mean(v_low, p, shape) < n
+    for _ in range(25):
+        v_mid = (v_low + v_high) / 2
+        if count_mean(v_mid, p, shape) < n:
+            v_low = v_mid
+        else:
+            v_high = v_mid
+    u = min(1, F(r + n) / x)
+    exp_joint_lower, _ = exp_bounds(x * u)
+    return pgf(v_low, p, shape) * exp_joint_lower / (
+        v_high**n * u**(r + n) * partial
+    )
+
+
+def adjacent_relative(x, n, r, masses, partial):
+    omitted = partial_without_exponential(x, r + n, [masses[n]])
+    following = partial_without_exponential(x, r + n + 1, [masses[n + 1]])
+    rho = following / omitted
+    assert rho < 1
+    return omitted / ((1 - rho) * partial)
+
+
 def joint_wins(low, high, tol):
     n, r = 2651, 3
     p, shape = (F(1, 2), F(3, 4)), (1, 1)
@@ -95,7 +120,7 @@ def joint_wins(low, high, tol):
     assert joint_ratio_upper < tol < mass_ratio_lower
     assert rho_lower >= 1
     return {
-        "case": "joint_wins", "weights": "1,2,4", "df": "2,2,2", "terms": n,
+        "case": "joint_vs_four_term", "weights": "1,2,4", "df": "2,2,2", "terms": n,
         "joint_log_relative_upper": f"{log_fraction(joint_ratio_upper):.8f}",
         "mass_log_relative_lower": f"{log_fraction(mass_ratio_lower):.8f}",
         "rho_at_endpoint": f"{float(rho_lower):.8f}",
@@ -116,27 +141,11 @@ def ratio_wins(low, high, tol):
     ratio_upper = high_omitted / ((1 - rho_upper) * high_partial)
     assert ratio_upper < tol
 
-    # Lower-bound even the separately optimized Chernoff factors at midpoint.
-    # Count mean brackets the minimizer and G increases on the bracket.
-    v_low, v_high = F(1884419, 10**6), F(1884420, 10**6)
-    assert count_mean(v_low, p, shape) < n < count_mean(v_high, p, shape)
-    u = F(r + n) / x_mid
-    assert 0 < u < 1
     mid_partial = partial_without_exponential(x_mid, r, masses[:n])
-    # Every active negative-binomial shape is at least one, so both the
-    # count coefficients and the integer-shape gamma sequence are log concave.
-    assert min(shape) >= 1
-    mid_omitted = partial_without_exponential(x_mid, r + n, [masses[n]])
-    mid_next = partial_without_exponential(x_mid, r + n + 1, [masses[n + 1]])
-    rho_adjacent = mid_next / mid_omitted
-    assert rho_adjacent < 1
-    conditional_ratio = mid_omitted / ((1 - rho_adjacent) * mid_partial)
+    conditional_ratio = adjacent_relative(x_mid, n, r, masses, mid_partial)
     assert conditional_ratio < tol
 
-    exp_joint_lower, _ = exp_bounds(x_mid * u)
-    joint_ratio_lower = pgf(v_low, p, shape) * exp_joint_lower / (
-        v_high**n * u**(r + n) * mid_partial
-    )
+    joint_ratio_lower = optimized_joint_lower(x_mid, n, r, p, shape, mid_partial)
     exp_mass_lower, _ = exp_bounds(x_mid)
     mass_ratio_lower = masses[n] * exp_mass_lower / mid_partial
     assert tol < min(joint_ratio_lower, mass_ratio_lower)
@@ -151,6 +160,31 @@ def ratio_wins(low, high, tol):
     }
 
 
+def reviewer_adjacent(q, n, tol):
+    r = 3
+    p, shape = (F(1, 2), F(3, 4)), (1, 1)
+    x = F(q, 2)
+    masses = coefficients(n + 1, p, shape)
+    partial = partial_without_exponential(x, r, masses[:n])
+    adjacent = adjacent_relative(x, n, r, masses, partial)
+    joint_lower = optimized_joint_lower(x, n, r, p, shape, partial)
+    exp_mass_lower, _ = exp_bounds(x)
+    mass_lower = masses[n] * exp_mass_lower / partial
+    rho = rho_four(x, n, r, max(p), sum(shape))
+    assert adjacent < tol < min(joint_lower, mass_lower)
+    assert rho >= 1
+    return {
+        "q_low": q, "q_high": q, "case": "adjacent_wins",
+        "weights": "1,2,4", "df": "2,2,2", "terms": n,
+        "mass_log_relative_lower": f"{log_fraction(mass_lower):.8f}",
+        "rho_at_endpoint": f"{float(rho):.8f}",
+        "joint_log_relative_lower_at_midpoint": f"{log_fraction(joint_lower):.8f}",
+        "conditional_ratio_log_relative_at_midpoint":
+            f"{log_fraction(adjacent):.8f}",
+        "target": "1e-8",
+    }
+
+
 def main():
     q_low, q_high = 5990, 6010
     tol = F(1, 10**8)
@@ -159,6 +193,7 @@ def main():
          "target": "1e-8"}
         for comparison in (joint_wins, ratio_wins)
     ]
+    rows.extend(reviewer_adjacent(q, n, tol) for q, n in ((6000, 2550), (6010, 2540)))
     fields = list(dict.fromkeys(key for row in rows for key in row))
     path = Path(__file__).resolve().with_name("range_proof.csv")
     with path.open("w", newline="", encoding="utf-8") as stream:
@@ -166,9 +201,9 @@ def main():
         out.writeheader()
         out.writerows(rows)
     print(f"Exact comparisons passed for q in [{q_low}, {q_high}].")
-    print("Joint bound passes by 2651 terms when mass and ratio cannot certify at that cap.")
+    print("Joint passes by 2651 terms when mass and four-term ratio cannot certify.")
     print("Four-term ratio passes by 1168 terms while mass and joint fail at the midpoint.")
-    print("The conditional adjacent-term envelope also passes at the midpoint.")
+    print("The conditional adjacent-term envelope passes the reviewer caps 2550 and 2540.")
 
 
 if __name__ == "__main__":

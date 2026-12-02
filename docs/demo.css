@@ -4,6 +4,12 @@
   width: 100%;
   height: auto;
 }
+.chart .label-quadtail {
+  fill: var(--data);
+}
+.chart .label-farebrother {
+  fill: #606060;
+}
 .controls label {
   flex-wrap: wrap;
 }

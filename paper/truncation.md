@@ -195,25 +195,40 @@ omitted mass contains $a_n$. The result describes stopping work.
 The benchmarks time each rule's complete call, including its bound evaluation.
 [Paired benchmark](../validation/paired_work.csv)
 
-### A conditional adjacent-term check
+### A tighter ratio on the log-concave domain
 
 When each active negative-binomial shape is at least one, its adjacent
-coefficient ratio $p_i(r_i+k)/(k+1)$ decreases with $k$. Independent
+coefficient ratio $p_i(r_i+k)/(k+1)$ is nonincreasing in $k$. Independent
 convolution preserves log-concavity, so the ratios $a_{k+1}/a_k$
-also decrease. For integer total shape $r$, the gamma survival ratios
-likewise decrease along $a=r+k$. Indeed, writing
+are also nonincreasing. For integer total shape $r$, the gamma survival
+ratios likewise decrease along $a=r+k$. Writing
 $H_{a+1}/H_a=1+h_a$ with $h_a=x^a/(a!H_a)$ gives
 $1/h_a=\sum_{j=1}^a a!x^{-j}/(a-j)!$. The existing summands increase
-with $a$ and another positive summand enters each step. The product
-$T_k=a_kS_{r+k}$ is then log-concave in $k$. [Convolution theorem](https://doi.org/10.1016/0095-8956%2874%2990071-9)
+with $a$ and another positive summand enters each step. The resulting
+terms $T_k=a_kS_{r+k}$ are log-concave in $k$. [Convolution theorem](https://doi.org/10.1016/0095-8956%2874%2990071-9)
 
-Under those conditions the exact ratio $T_{n+1}/T_n$ can replace
-$\rho_n$ in the envelope when the ratio is below one. The checker
-confirms that this conditional envelope meets the same target at the
-midpoint of the high-shape comparison, using the exact rational Erlang
-polynomials. The public ratio rule uses the four-term inequality
-throughout its positive real-shape domain. The joint comparison above
-is against that implemented rule. [Proof table](../validation/range_proof.csv)
+The tight ratio rule uses $T_{n+1}/T_n$ as an additional candidate for
+the geometric envelope. The implementation restricts this branch to
+integer-valued degrees of freedom, a positive integer total shape below
+$2^{52}$, and active count shapes at least one after pooling equal
+weights. It evaluates the candidate from differences of the coefficient
+and survival logs, with padding to reduce sensitivity to cancellation
+when the ratio is nearly one. The geometric denominator is evaluated
+as $\log(1-\exp(\log\rho_n))$ using stable log-domain operations.
+The four-term and mass bounds remain available for every call.
+The padding addresses the log subtraction in binary64. The component
+survival and coefficient calculations remain subject to roundoff.
+The tight rule can evaluate up to two terms beyond the partial sum at
+each checkpoint.
+
+The continuous joint comparison is against the mass and four-term rules.
+For the same spectrum, $w=(1,2,4)$ and $\nu=(2,2,2)$, the adjacent
+envelope meets $10^{-8}$ at $q=6000$ with a cap of 2,550 included terms,
+and at $q=6010$ with a cap of 2,540. The exact rational check also
+lower-bounds the optimized joint and mass bounds at those caps and
+checks that the four-term ratio falls back to mass. Both examples
+show where the new tight ratio rule certifies within a budget that
+the joint rule exhausts. [Proof table](../validation/range_proof.csv)
 
 ## Interpretation and scope
 
@@ -249,6 +264,50 @@ than $2^{-27}$ with binary64 round-to-nearest. This calculation holds
 the mixture law fixed. Coefficients, summed shapes and numerical gamma
 survival evaluations have independent rounding errors. Wide weight spectra
 can make the common scale too small for a practical expansion.
+
+## Precision reserve and decisions
+
+A positive truncated remainder can be smaller than the spacing of the
+computed log tail. If the computed upper endpoint coincides with a
+negative lower endpoint despite a positive remainder bound, QuadTail
+widens that upper endpoint in floating arithmetic. The flag
+`tolerance_met` continues to describe omitted terms.
+
+The separate guarded endpoints use an additive reserve in natural-log
+units. For binary64 epsilon $\epsilon$, the reserve is
+
+$$
+g=\epsilon\,\{\hat x + \max(0,1-r)\}
+   +8\epsilon\max(1,|\hat\ell_{\rm lo}|,|\hat\ell_{\rm hi}|).
+$$
+
+The first term covers the fixed-law threshold perturbation described
+above. The second reserves several local floating-point spacings.
+`precision_limited` marks a reserve at least $\log(1+\text{rel_tol})$.
+The general weighted-mixture reserve is diagnostic. Error from summing
+shapes, evaluating gamma tails, accumulating coefficients and
+optimizing a tilt need not be contained by it.
+
+There is a certified special case. With one weight and two degrees of
+freedom, the log upper tail is exactly $-x$, so the implementation uses
+$-\hat x$ directly. Scaling the weight by two is exact when it is
+representable. If that would overflow, the implementation divides by the
+weight and halves the normal result. Thus for accepted normal
+$\hat x$, round-to-nearest gives
+$|\hat x-x|\le\epsilon\hat x$. The spacing reserve exceeds the rounding
+loss from the arithmetic that constructs the guarded endpoints. Taking
+the minimum of the upper log endpoint and zero preserves inclusion.
+In this case and at exact support the result marks `roundoff_certified`.
+[Exponential special value](https://dlmf.nist.gov/8.4.E5)
+
+The installed example compares guarded endpoints to a natural-log
+cutoff. For an ordinary probability input it further reserves spacing
+around the computed log cutoff. If that cutoff overlaps the guarded
+interval, the example returns undecided. A supplied `log_alpha` is
+interpreted as the binary64 cutoff itself, so it can represent cutoffs
+even when $\exp(\text{log_alpha})$ underflows. Independent closed
+forms check the reported boundary and near-normalization cases.
+[Precision audit](../validation/precision_audit.csv)
 
 For comparison, earlier gamma-mixture truncation analysis controls omitted
 coefficient mass uniformly in the threshold. The pointwise joint rule also

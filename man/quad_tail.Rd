@@ -3,7 +3,7 @@
 \title{Evaluate a weighted chi-square log upper tail with a truncation bound}
 \usage{
 quad_tail(q, weights, df = 1, rel_tol = 1e-8, max_terms = 5000L,
-          method = c("joint", "mass", "ratio"))
+          method = c("joint", "mass", "ratio", "ratio_tight"))
 }
 \arguments{
   \item{q}{Numeric vector of thresholds without missing values. Infinite
@@ -24,7 +24,10 @@ quad_tail(q, weights, df = 1, rel_tol = 1e-8, max_terms = 5000L,
   count bound otherwise. \code{"ratio"} takes the minimum of the mass
   bound and a geometric bound from adjacent tail terms, when available.
   The latter uses up to four terms from integration by parts of the gamma
-  survival integral.}
+  survival integral. \code{"ratio_tight"} also tries the consecutive
+  survival-term ratio when the integer-valued input degrees of freedom
+  give an exact integer total shape below \eqn{2^{52}} and each active
+  mixing shape is at least one. Otherwise it uses the four-term rule.}
 }
 \description{
   Evaluate \eqn{P(Q > q)} for a positive weighted sum of independent
@@ -38,7 +41,8 @@ quad_tail(q, weights, df = 1, rel_tol = 1e-8, max_terms = 5000L,
   in a single call. Geometrically spaced checkpoints limit the cost of
   evaluating bounds after the initial terms. The ratio rule may also
   compute the first omitted coefficient and its gamma survival
-  probability to form its bound.
+  probability to form its bound. The tight variant can evaluate the first
+  two omitted terms when the log-concavity conditions hold.
 
   A status of \code{"converged"} reports that the computed relative
   truncation bound meets \code{rel_tol}. A status of \code{"term_limit"}
@@ -56,10 +60,15 @@ quad_tail(q, weights, df = 1, rel_tol = 1e-8, max_terms = 5000L,
   \eqn{[0,1]}. Finite thresholds at or below zero give probability one,
   as does \code{-Inf}. The threshold \code{Inf} gives probability zero.
 
-  Floating-point evaluation of the coefficients, gamma tails, bounds and
-  endpoints has its own error. Neither the interval nor the status
-  includes an allowance for that error. Extreme weight ratios can
-  require a large term budget. With multiple active scales the
+  The primary interval and \code{tolerance_met} describe truncation.
+  The return value additionally contains a widened interval and a
+  precision flag for near-threshold decisions. The widening combines
+  a normalization allowance with a spacing reserve. For exact support
+  values and the one-weight, two-degrees-of-freedom case in binary64
+  round-to-nearest, the widened interval bounds the mathematical log tail.
+  In the general case, the reserve is diagnostic. It supplies no
+  error bound for coefficient recurrence, gamma tail evaluation or tilting.
+  Extreme weight ratios can require a large term budget. With multiple active scales the
   coefficient recurrence uses quadratic time in the number of terms.
 }
 \value{
@@ -68,7 +77,9 @@ quad_tail(q, weights, df = 1, rel_tol = 1e-8, max_terms = 5000L,
     \item{\code{q}}{The original threshold.}
     \item{\code{log_lower}}{Natural log of the sum of included terms.}
     \item{\code{log_upper}}{Natural log of the partial sum plus the
-    remainder bound, capped at zero.}
+    remainder bound, capped at zero. If this evaluation rounds to the
+    lower endpoint despite a positive bound and negative log tail, the
+    upper endpoint is widened to display positive width.}
     \item{\code{log_remainder_bound}}{Natural log of the absolute
     truncation bound.}
     \item{\code{log_relative_bound}}{Natural log of the absolute bound
@@ -80,6 +91,18 @@ quad_tail(q, weights, df = 1, rel_tol = 1e-8, max_terms = 5000L,
     or no series was required.}
     \item{\code{status}}{One of \code{"converged"}, \code{"term_limit"},
     \code{"exact"} and \code{"numeric_limit"}.}
+    \item{\code{roundoff_guard}}{Additive reserve in natural-log units.
+    Zero for exact support and \code{Inf} when a numerical result is
+    unavailable. It is a diagnostic in the general case.}
+    \item{\code{precision_limited}}{Whether the reserve is at least as
+    large as \code{log1p(rel_tol)} or the numerical result is unavailable.
+    This flag is separate from the truncation status.}
+    \item{\code{log_guard_lower}, \code{log_guard_upper}}{The log endpoints
+    after subtracting and adding the reserve, with the upper endpoint
+    capped at zero.}
+    \item{\code{roundoff_certified}}{Whether the guarded interval is
+    justified by exact support or the exponential formula with a
+    binary64 normalization enclosure.}
   }
 }
 \references{
@@ -100,4 +123,6 @@ quad_tail(c(1, 2^26), weights = 0.5, df = 2)
 # Compare two stopping rules in the same mixture.
 quad_tail(600, w, df = 2, method = "mass")$terms
 quad_tail(600, w, df = 2, method = "ratio")$terms
+quad_tail(600, w, df = 2, method = "ratio_tight")$terms
+quad_tail(1, 0.5, df = 2)[, c("log_guard_lower", "log_guard_upper", "roundoff_certified")]
 }

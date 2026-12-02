@@ -8,7 +8,7 @@ if (file.exists(external_path)) {
     r <- rbind(r, external)
 }
 
-modes <- c("joint", "mass", "ratio", "farebrother", "compquadform_davies",
+modes <- c(native_methods, "farebrother", "compquadform_davies",
            "mgcv_davies", "gx2_ruben", "gx2_log_ray", "gx2_log_ray_auto", "bach")
 stopifnot(!anyDuplicated(r[c("point_id", "method")]))
 results <- merge(reference, r, by = "point_id")
@@ -22,7 +22,7 @@ row.names(results) <- NULL
 precision <- read.csv("validation/endpoint_precision.csv", stringsAsFactors = FALSE)
 keys <- function(x) paste(x$point_id, x$method)
 indices <- match(keys(results), keys(precision))
-contains_interval <- results$method %in% modes[1:3]
+contains_interval <- results$method %in% native_methods
 stopifnot(!anyDuplicated(keys(precision)),
           identical(!is.na(indices), contains_interval))
 results$log_error <- results$log_estimate - results$log_reference
@@ -34,10 +34,11 @@ results$within_reference_target <- ifelse(is.na(results$relative_error), NA,
                                           results$relative_error <= results$rel_tol)
 results$endpoint_inside <- as.logical(precision$inside[indices])
 results$inside_with_slack <- as.logical(precision$inside_with_log_slack[indices])
+results$guarded_endpoint_inside <- as.logical(precision$inside_guarded[indices])
 results$log_slack <- precision$log_slack[indices]
 native <- results[contains_interval, ]
 met <- native[native$tolerance_met, ]
-stopifnot(nrow(native) == 3L * nrow(reference),
+stopifnot(nrow(native) == length(native_methods) * nrow(reference),
           all(native$inside_with_slack),
           all(met$relative_error <= met$rel_tol + met$log_slack),
           all(met$log_relative_bound <= log(met$rel_tol)))
@@ -56,7 +57,9 @@ summarize <- function(rows, family) {
             truncation_target_met = sum_known(g$tolerance_met),
             term_limits = sum(g$status == "term_limit"),
             strict_endpoint_hits = sum_known(g$endpoint_inside),
+            guarded_endpoint_hits = sum_known(g$guarded_endpoint_inside),
             endpoint_hits_with_slack = sum_known(g$inside_with_slack),
+            precision_limited = sum_known(g$precision_limited),
             median_terms = med(g$terms), median_elapsed_ms = med(g$elapsed_ms)
         )
     }))
@@ -68,7 +71,7 @@ summary <- do.call(rbind, c(
 write_numeric_csv(summary, "validation/summary.csv")
 
 joint <- native[native$method == "joint", ]
-paired <- do.call(rbind, lapply(c("mass", "ratio"), function(other) {
+paired <- do.call(rbind, lapply(setdiff(native_methods, "joint"), function(other) {
     alternatives <- native[native$method == other, ]
     alternate <- alternatives[match(joint$point_id, alternatives$point_id), ]
     data.frame(
@@ -90,7 +93,7 @@ writeLines(unlist(lapply(files[file.exists(files)], readLines), use.names = FALS
            "validation/environment.txt")
 cat(sprintf("%d independent reference points; minimum log10 p %.6f\n",
             nrow(reference), min(reference$log10_reference)))
-for (method in modes[1:3]) {
+for (method in native_methods) {
     view <- native[native$method == method, ]
     passes <- view[view$tolerance_met, ]
     cat(sprintf("%s: %d/%d truncation passes; %d/%d strict hits; maximum pass error %.6g\n",

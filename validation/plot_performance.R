@@ -1,10 +1,8 @@
 d <- read.csv("validation/paired_work.csv")
-z <- d[d$comparator == "ratio" & d$both_met, ]
-m <- d[d$comparator == "mass" & d$both_met, ]
-m <- m[match(z$point_id, m$point_id), ]
+z <- d[d$comparator == "ratio_tight" & d$both_met, ]
 deep <- z$family == "deep_multiscale"
 n <- sum(deep)
-wins <- sum(deep & z$terms_saved > 0 & m$terms_saved > 0)
+tight_at_most <- sum(deep & z$terms_saved <= 0)
 ink <- "#262626"
 muted <- "#575757"
 blue <- "#006699"
@@ -37,11 +35,11 @@ plot_ratio <- function(values, subtitle) {
     title(main = subtitle, adj = 0, cex.main = 1.02)
 }
 
-plot_ratio(z$joint_terms / z$comparator_terms, "Mixture terms, joint / adjacent-term")
-plot_ratio(z$elapsed_ratio, "Scalar elapsed time, joint / adjacent-term")
+plot_ratio(z$joint_terms / z$comparator_terms, "Mixture terms, joint / tight adjacent")
+plot_ratio(z$elapsed_ratio, "Scalar elapsed time, joint / tight adjacent")
 
-mtext(sprintf("Joint stopping uses fewer terms at %d of %d deep multiscale points.",
-              wins, n), outer = TRUE, side = 3, line = 2.7, adj = 0.025,
+mtext(sprintf("The tight adjacent rule uses no more terms at %d of %d deep multiscale points.",
+              tight_at_most, n), outer = TRUE, side = 3, line = 2.7, adj = 0.025,
       font = 2, cex = 1.27, col = ink)
 mtext(sprintf("%d matched R calls meet the same truncation target. The dashed line marks equal work.",
               nrow(z)), outer = TRUE, side = 3, line = 1.12, adj = 0.025,
