@@ -1,0 +1,133 @@
+mixture_tails <- function(x, r, shape, lp, log_tol, cap, method) {
+    lp_zero <- log1mexp(lp)
+    log_mass <- sum(shape * lp_zero)
+    log_b <- numeric()
+    active_shape <- sum(shape)
+    log_shape <- log(shape)
+    log_max_p <- max(lp)
+    # Stay strictly inside the moment domain, also when the radius is tiny.
+    radius <- -log_max_p * (1 - 8 * .Machine$double.eps)
+    count_mean <- function(s) sum(shape / expm1(-(lp + s)))
+    log_pgf <- function(s) sum(shape * (lp_zero - log1mexp(lp + s)))
+
+    lower <- rep(-Inf, length(x))
+    remainder <- rep(0, length(x))
+    n_used <- integer(length(x))
+    status <- rep("term_limit", length(x))
+    q_tilt <- rep(NA_real_, length(x))
+    pending <- seq_along(x)
+    previous <- 0L
+    checkpoints <- unique(c(floor(1.075 ^ seq.int(0, ceiling(log(cap, 1.075)))),
+                            cap))
+    for (n in as.integer(checkpoints[checkpoints <= cap])) {
+        # The ratio rule uses the first omitted coefficient as well.
+        need <- n + as.integer(method == "ratio")
+        have <- length(log_mass)
+        if (have < need) {
+            k <- seq.int(have, need - 1L)
+            if (length(lp) == 1L) {
+                step <- numeric(length(k))
+                first <- k == 1L
+                step[first] <- log(active_shape)
+                step[!first] <- log1p((active_shape - 1) / k[!first])
+                log_mass <- c(log_mass, log_mass[have] + cumsum(lp + step))
+            } else {
+                log_b <- c(log_b, vapply(k, function(j) log_sum(log_shape + j * lp), 0))
+                length(log_mass) <- need
+                for (j in k) {
+                    idx <- seq_len(j)
+                    log_mass[j + 1L] <- log_sum(log_b[idx] + log_mass[j + 1L - idx]) - log(j)
+                }
+            }
+        }
+
+        idx <- seq.int(previous + 1L, n)
+        block <- vapply(x[pending], function(q) {
+            z <- log_mass[idx] + gamma_logtail(q, r + (idx - 1))
+            if (any(!is.finite(z))) NA_real_ else log_sum(z)
+        }, 0)
+        failed <- !is.finite(block)
+        status[pending[failed]] <- "numeric_limit"
+        pending <- pending[!failed]
+        if (!length(pending)) break
+        lower[pending] <- pmin(0, log_add(lower[pending], block[!failed]))
+        n_used[pending] <- n
+
+        # Count-only Chernoff optimizer. A single active scale also has an
+        # exact negative-binomial survival function with a stable beta form.
+        s <- if (length(lp) == 1L) {
+            min(radius, max(0, -log1p(active_shape / n) - lp))
+        } else {
+            tilt_root(function(y) count_mean(y) - n, radius)
+        }
+        pgf_s <- log_pgf(s)
+        log_count_bound <- pgf_s - n * s
+        log_mass_bound <- if (is.finite(log_count_bound)) min(0, log_count_bound) else 0
+        if (length(lp) == 1L) {
+            exact <- if (lp <= -log(2)) {
+                stats::pbeta(exp(lp), n, active_shape, log.p = TRUE)
+            } else {
+                stats::pbeta(-expm1(lp), active_shape, n,
+                             lower.tail = FALSE, log.p = TRUE)
+            }
+            if (is.finite(exact)) log_mass_bound <- min(log_mass_bound, exact)
+        }
+
+        bound <- rep(log_mass_bound, length(pending))
+        q <- x[pending]
+        if (method == "joint") {
+            # Optimize the Gamma tilt at fixed PGF tilt. If the constraint
+            # z >= 1 binds, the optimum lies on z = 1 (ordinary Q tilt).
+            eta <- pmax(0, log(q) - log(r + n))
+            joint <- pgf_s - n * s + (r + n) * eta + q * expm1(-eta)
+            on_boundary <- eta > s
+            j <- pending[on_boundary]
+            if (length(j)) {
+                new <- j[is.na(q_tilt[j])]
+                q_tilt[new] <- vapply(x[new], function(q0) {
+                    tilt_root(function(y) (r + count_mean(y)) - q0 * exp(-y), radius)
+                }, 0)
+                v <- q_tilt[j]
+                joint[on_boundary] <- vapply(v, log_pgf, 0) + r * v +
+                    q[on_boundary] * expm1(-v)
+            }
+            finite <- is.finite(joint)
+            bound[finite] <- pmin(bound[finite], joint[finite])
+        } else if (method == "ratio") {
+            # Uniform bound on T_(k+1)/T_k for k >= n, with T_k = a_k S_k.
+            rho <- log_max_p + log1p(max(0, (active_shape - 1) / (n + 1))) +
+                log1p(q / (r + n))
+            usable <- rho < 0
+            omitted <- log_mass[n + 1L] + gamma_logtail(q[usable], r + n) -
+                log1mexp(rho[usable])
+            finite <- which(is.finite(omitted))
+            j <- which(usable)[finite]
+            bound[j] <- pmin(bound[j], omitted[finite])
+        }
+        remainder[pending] <- bound
+        met <- bound - lower[pending] <= log_tol
+        status[pending[met]] <- "converged"
+        pending <- pending[!met]
+        if (!length(pending)) break
+        previous <- n
+    }
+    data.frame(log_lower = lower, log_upper = pmin(0, log_add(lower, remainder)),
+               log_remainder_bound = remainder, log_relative_bound = remainder - lower,
+               terms = n_used, tolerance_met = status == "converged", status = status)
+}
+
+# A finite feasible tilt is sufficient for a bound. Use zero if the root
+# cannot be located, or the radius endpoint if the derivative stays negative.
+tilt_root <- function(derivative, radius) {
+    at_zero <- derivative(0)
+    if (is.na(at_zero) || at_zero >= 0) return(0)
+    at_edge <- derivative(radius)
+    if (is.na(at_edge)) return(0)
+    if (at_edge <= 0) return(radius)
+    tryCatch(
+        radius * stats::uniroot(function(t) derivative(radius * t), c(0, 1),
+                               f.lower = at_zero, f.upper = at_edge,
+                               tol = 1e-12, check.conv = TRUE)$root,
+        error = function(e) 0
+    )
+}

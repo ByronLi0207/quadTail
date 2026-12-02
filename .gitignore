@@ -1,0 +1,8 @@
+.work/
+*.Rcheck/
+*.tar.gz
+.Rhistory
+.RData
+.Rproj.user/
+__pycache__/
+.DS_Store

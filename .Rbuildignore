@@ -1,0 +1,11 @@
+^\.git$
+^\.gitignore$
+^\.work$
+^Makefile$
+^CITATION\.cff$
+^CHANGELOG\.md$
+^LICENSE\.md$
+^README\.md$
+^docs$
+^paper$
+^validation$

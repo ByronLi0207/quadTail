@@ -1,0 +1,4 @@
+96 package rows verified for 16 thresholds, 3 methods, and 2 budgets.
+The static JavaScript records and both CSV files match fresh R results.
+Finite doubles are serialized with up to 17 significant digits.
+At q = 600, the joint rule has both a tolerance-met and a term-limit record.

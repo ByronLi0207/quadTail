@@ -1,0 +1,92 @@
+\name{quad_tail}
+\alias{quad_tail}
+\title{Evaluate a weighted chi-square log upper tail with a truncation bound}
+\usage{
+quad_tail(q, weights, df = 1, rel_tol = 1e-8, max_terms = 5000L,
+          method = c("joint", "mass", "ratio"))
+}
+\arguments{
+  \item{q}{Numeric vector of thresholds without missing values. Infinite
+  thresholds and a vector of length zero are supported.}
+  \item{weights}{Non-empty numeric vector of finite, strictly positive
+  weights. Identical weights are pooled.}
+  \item{df}{One finite positive degrees-of-freedom parameter for all weights,
+  or one per weight. Fractional values are supported.}
+  \item{rel_tol}{Requested relative truncation bound, strictly between zero
+  and one.}
+  \item{max_terms}{Positive integer smaller than
+  \code{.Machine$integer.max}. The maximum number of included mixture
+  terms at each threshold.}
+  \item{method}{Stopping rule. \code{"joint"} uses the threshold and
+  omitted count in a joint exponential bound and takes the minimum with
+  \code{"mass"}. \code{"mass"} bounds the omitted mixture mass, using
+  its beta-function expression for one active scale and an exponential
+  count bound otherwise. \code{"ratio"} takes the minimum of the mass
+  bound and a geometric bound from adjacent tail terms, when available.}
+}
+\description{
+  Evaluate \eqn{P(Q > q)} for a positive weighted sum of independent
+  central chi-square variables. Return a log-space interval derived from
+  an exact-arithmetic bound on the omitted terms of a positive gamma
+  mixture.
+}
+\details{
+  The function adds the component survival probabilities in log space.
+  The coefficients are generated as needed and shared across thresholds
+  in a single call. Geometrically spaced checkpoints limit the cost of
+  evaluating bounds after the initial terms. The ratio rule may also
+  compute the first omitted coefficient and its gamma survival
+  probability to form its bound.
+
+  A status of \code{"converged"} reports that the computed relative
+  truncation bound meets \code{rel_tol}. A status of \code{"term_limit"}
+  returns the interval at the final budget. \code{"exact"} indicates
+  that no series truncation was required, as for equal weights or
+  thresholds outside the positive finite support. \code{"numeric_limit"}
+  marks an unrepresentable scaling or a failure to evaluate a log term.
+  When no terms are usable, it returns the trivial probability interval
+  \eqn{[0,1]}. Finite thresholds at or below zero give probability one,
+  as does \code{-Inf}. The threshold \code{Inf} gives probability zero.
+
+  Floating-point evaluation of the coefficients, gamma tails, bounds and
+  endpoints has its own error. Neither the interval nor the status
+  includes an allowance for that error. Extreme weight ratios can
+  require a large term budget. With multiple active scales the
+  coefficient recurrence uses quadratic time in the number of terms.
+}
+\value{
+  A data frame with one row per element of \code{q}, in input order.
+  \describe{
+    \item{\code{q}}{The original threshold.}
+    \item{\code{log_lower}}{Natural log of the sum of included terms.}
+    \item{\code{log_upper}}{Natural log of the partial sum plus the
+    remainder bound, capped at zero.}
+    \item{\code{log_remainder_bound}}{Natural log of the absolute
+    truncation bound.}
+    \item{\code{log_relative_bound}}{Natural log of the absolute bound
+    divided by the partial sum. \code{-Inf} denotes zero omitted error
+    for a series-free result. \code{Inf} denotes an unavailable bound.}
+    \item{\code{terms}}{Number of included gamma terms. This is one for
+    an equal-weight evaluation and zero for exact support values.}
+    \item{\code{tolerance_met}}{Whether the truncation criterion was met
+    or no series was required.}
+    \item{\code{status}}{One of \code{"converged"}, \code{"term_limit"},
+    \code{"exact"} and \code{"numeric_limit"}.}
+  }
+}
+\references{
+  Ruben, H. (1962). Probability Content of Regions Under Spherical
+  Normal Distributions, IV. \emph{The Annals of Mathematical Statistics},
+  33(2), 542--570. \doi{10.1214/aoms/1177704580}.
+}
+\examples{
+w <- c(2.9, 3)
+quad_tail(c(15, 600, 6000), w, df = 2)
+
+# Stop with a usable but wide interval if the budget is small.
+quad_tail(600, w, df = 2, max_terms = 4)
+
+# Compare two stopping rules in the same mixture.
+quad_tail(600, w, df = 2, method = "mass")$terms
+quad_tail(600, w, df = 2, method = "ratio")$terms
+}

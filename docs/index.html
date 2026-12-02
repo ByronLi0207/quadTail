@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QuadTail: Weighted chi-square upper tails</title>
+  <meta name="description" content="Explore weighted chi-square upper tails and their truncation bounds using precomputed QuadTail package results.">
+  <link rel="stylesheet" href="article.css">
+  <script defer src="demo-data.js"></script>
+  <script defer src="demo.js"></script>
+</head>
+<body id="top">
+<nav class="topbar" aria-label="Sections">
+  <div>
+    <a href="#top" class="name">QuadTail</a>
+    <a href="#method">Method</a>
+    <a href="#validation">Validation</a>
+    <a href="#reproduce">Reproduce</a>
+  </div>
+</nav>
+<main>
+  <h1>Weighted chi-square upper tails</h1>
+  <p class="byline">ByronLi0207 · version 0.1.0 · 2 December 2026</p>
+  <p>When a quadratic-form test produces a very small p-value, computing the lower tail and subtracting it from one can erase the information needed to compare that p-value with a threshold. QuadTail sums survival probabilities directly and bounds the omitted part of the series to report a log-scale interval for the p-value.</p>
+  <p>The example uses two independent chi-square variables with two degrees of freedom and weights 2.9 and 3. At <em>q</em> = 600, the analytic survival probability is <strong id="intro-reference">available in the data table</strong><span id="intro-baseline"></span>. Move the slider or change the term budget to see when the package meets the requested truncation tolerance.</p>
+
+  <figure class="wide">
+    <div class="controls" aria-label="Chart controls">
+      <label>Threshold <em>q</em>
+        <input id="threshold" type="range" min="0" max="0" value="0" aria-describedby="threshold-output" disabled>
+        <output id="threshold-output" for="threshold">600</output>
+      </label>
+      <label>Stopping rule
+        <select id="method-select" disabled>
+          <option value="joint">Joint tilt</option>
+          <option value="mass">Omitted mass</option>
+          <option value="ratio">Adjacent terms</option>
+        </select>
+      </label>
+      <label>Term budget
+        <select id="budget-select" disabled>
+          <option value="5000">5000</option>
+          <option value="8">8</option>
+        </select>
+      </label>
+    </div>
+    <svg id="chart" class="chart" viewBox="0 0 820 330" role="img" aria-labelledby="chart-title chart-description">
+      <title id="chart-title">Survival probabilities from the package and the analytic formula</title>
+      <desc id="chart-description">The points update to show the selected stopping rule and term budget.</desc>
+      <g id="chart-series"></g>
+    </svg>
+    <p class="readout" id="readout" aria-live="polite">Loading package records.</p>
+    <noscript><p>Enable JavaScript to explore the threshold and term budget. The full results are available in the CSV below.</p></noscript>
+    <div class="chart-data" tabindex="0" role="region" aria-label="Selected package result">
+      <table>
+        <caption>Selected package record with natural logarithms</caption>
+        <thead>
+          <tr><th scope="col">Quantity</th><th scope="col">Value</th></tr>
+        </thead>
+        <tbody id="output-record"></tbody>
+      </table>
+    </div>
+    <figcaption>Figure 1. The dark line is the analytic reference. Blue points mark partial sums, and the blue vertical segment marks the selected interval when its endpoints are visually distinct. Gray points are positive Farebrother estimates. Both axes are logarithmic. <a href="demo-data.csv">Download the source records</a>.</figcaption>
+  </figure>
+
+  <h2 id="method">Method</h2>
+  <p>Write <em>Q</em> = ∑<sub>i</sub> <em>w</em><sub>i</sub> χ²<sub>ν<sub>i</sub></sub> for independent central chi-square components. Let <em>b</em> = min<sub>i</sub> <em>w</em><sub>i</sub>, θ = 2<em>b</em>, <em>r</em><sub>i</sub> = ν<sub>i</sub>/2, <em>r</em> = ∑<sub>i</sub> <em>r</em><sub>i</sub>, and ρ<sub>i</sub> = 1 − <em>b</em>/<em>w</em><sub>i</sub>. The variable <em>N</em> has probability-generating function <em>G</em>, and the conditional distribution of <em>Q</em> given <em>N</em> is Gamma in the shape–scale parameterization.</p>
+  <p class="formula"><em>G</em>(<em>v</em>) = ∏<sub>i</sub> [(1 − ρ<sub>i</sub>)/(1 − ρ<sub>i</sub><em>v</em>)]<sup><em>r</em><sub>i</sub></sup>, &nbsp;
+    <em>Q</em> | <em>N</em> = <em>k</em> ∼ Gamma(<em>r</em> + <em>k</em>, θ).</p>
+  <p>For coefficients <em>a</em><sub>k</sub> = P(<em>N</em> = <em>k</em>), the partial sum <em>L</em><sub>n</sub> is the contribution from indices 0 through <em>n</em> − 1. The omitted component is P(<em>N</em> ≥ <em>n</em>, <em>Q</em> &gt; <em>q</em>). Applying exponential Markov to that joint event gives the bound below.</p>
+  <p class="formula">
+    <em>L</em><sub>n</sub> = ∑<sub>k=0</sub><sup><em>n</em>−1</sup> <em>a</em><sub>k</sub> P(Gamma(<em>r</em> + <em>k</em>, θ) &gt; <em>q</em>).<br>
+    <em>B</em>(<em>s</em>, <em>t</em>) = exp(−<em>sn</em> − <em>tq</em>) (1 − θ<em>t</em>)<sup>−<em>r</em></sup>
+    <em>G</em>(exp(<em>s</em>)/(1 − θ<em>t</em>)).
+  </p>
+  <p>The tilt is feasible for <em>s</em> ≥ 0, 0 ≤ <em>t</em> &lt; 1/θ, and ρ<sub>i</sub> exp(<em>s</em>)/(1 − θ<em>t</em>) &lt; 1 for each component. The mass rule bounds P(<em>N</em> ≥ <em>n</em>) directly. The adjacent-term rule bounds the omitted series by a geometric tail when the consecutive-term ratio has an upper bound below one. The package returns a truncation interval with endpoints log <em>L</em><sub>n</sub> and log min(1, <em>L</em><sub>n</sub> + <em>B</em>) and compares <em>B</em>/<em>L</em><sub>n</sub> with the relative tolerance.</p>
+  <p>With <em>u</em> = 1 − θ<em>t</em> and <em>v</em> = exp(<em>s</em>)/<em>u</em>, the joint objective splits into a count term, log <em>G</em>(<em>v</em>) − <em>n</em> log <em>v</em>, and a threshold term, −(<em>q</em>/θ)(1 − <em>u</em>) − (<em>r</em> + <em>n</em>) log <em>u</em>. First minimize the count term over feasible <em>v</em> ≥ 1. If <em>u</em> = min(1, θ(<em>r</em> + <em>n</em>)/<em>q</em>) satisfies <em>uv</em> ≥ 1 at that optimum, use the pair. Otherwise minimize on the boundary <em>uv</em> = 1. The omitted-mass bound remains available when the joint bound is looser.</p>
+
+  <h2 id="validation">Validation</h2>
+  <p>For two independent exponentials with different means 2<em>w</em><sub>1</sub>, 2<em>w</em><sub>2</sub>, the analytic survival function is the difference of two weighted exponentials. Computing its logarithm with high precision gives an independent reference for the plot.</p>
+  <p class="formula">P(<em>Q</em> &gt; <em>q</em>) = [<em>w</em><sub>2</sub> exp(−<em>q</em>/(2<em>w</em><sub>2</sub>)) − <em>w</em><sub>1</sub> exp(−<em>q</em>/(2<em>w</em><sub>1</sub>))]/(<em>w</em><sub>2</sub> − <em>w</em><sub>1</sub>).</p>
+  <p>The browser displays records exported from R calls, with rounding for display. The CSV includes the analytic references and available baseline results. The sampled gx2 ray uses 4096 directions. The default gx2 ray is reported at the two thresholds selected for direct comparison. A baseline log estimate of −∞ corresponds to a returned probability of zero. Empty or nonfinite baseline values are omitted from the plot.</p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Validation results at q equal to 600">
+    <table>
+      <caption>Table 1. Natural-log endpoints for the joint rule at <em>q</em> = 600.</caption>
+      <thead>
+        <tr>
+          <th scope="col">Budget</th><th scope="col">Lower</th><th scope="col">Upper</th>
+          <th scope="col">Terms</th><th scope="col">Truncation tolerance</th>
+        </tr>
+      </thead>
+      <tbody id="spotlight-records"></tbody>
+    </table>
+  </div>
+  <p><a href="demo-data.csv">Download the pointwise comparison CSV</a>.</p>
+
+  <h2 id="limitations">Limitations</h2>
+  <p>The bound covers omitted terms in exact arithmetic. Floating-point evaluation of the coefficients, Gamma survival functions, tilt, and endpoints introduces additional error. At a term cap the bounds may still be too wide to resolve a decision. This version covers independent, central chi-square variables with positive weights.</p>
+
+  <h2 id="reproduce">Reproduce</h2>
+  <p>Run this call in R with QuadTail installed. The arguments follow the selected threshold, stopping rule, and term budget.</p>
+  <pre><code id="r-call">quadTail::quad_tail(600, c(2.9, 3), df = c(2, 2),
+                    rel_tol = 1e-8, max_terms = 5000L, method = "joint")</code></pre>
+  <p>From a local checkout, rebuild the validation and page data with <code>make all</code>. Compare the exported records with fresh package evaluations using <code>Rscript --vanilla validation/build_presentation.R --verify</code> with QuadTail on the R library path.</p>
+
+  <h2 id="references">References</h2>
+  <ul>
+    <li><a href="https://doi.org/10.1214/aoms/1177704580">Ruben, distribution of quadratic functions of normal variables</a></li>
+    <li><a href="https://search.r-project.org/CRAN/refmans/CompQuadForm/html/farebrother.html">CompQuadForm Farebrother documentation</a></li>
+    <li><a href="https://arxiv.org/abs/2404.05062">Das, new methods to compute the generalized chi-square distribution</a></li>
+    <li><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6205752/">Zhou and Guan, null distribution of Bayes factors</a></li>
+  </ul>
+  <footer>ByronLi0207/quadTail · MIT licence</footer>
+</main>
+</body>
+</html>

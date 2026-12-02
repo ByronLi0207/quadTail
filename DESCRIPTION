@@ -1,0 +1,16 @@
+Package: quadTail
+Type: Package
+Title: Log Upper Tails of Positive Weighted Chi-Square Sums
+Version: 0.1.0
+Authors@R: person("ByronLi0207", email = "236154802+ByronLi0207@users.noreply.github.com",
+    role = c("aut", "cre"))
+Description: Evaluates the log survival function of a positive weighted sum of
+    independent central chi-square variables using a positive gamma mixture.
+    A threshold-dependent exponential bound controls the omitted terms
+    in exact arithmetic. Returns the log endpoints and a truncation status
+    for each threshold, including when the term budget is exhausted.
+    See Ruben (1962) <doi:10.1214/aoms/1177704580> for the mixture representation.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Depends: R (>= 4.1.0)
+Imports: stats

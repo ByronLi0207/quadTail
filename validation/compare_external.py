@@ -1,0 +1,194 @@
+"""Compare pinned Python gx2 and the separately compiled BACH executable."""
+import csv
+import math
+import os
+import platform
+import signal
+import statistics
+import subprocess
+import tempfile
+import time
+import warnings
+from importlib.metadata import version
+from pathlib import Path
+
+import gx2
+import numpy as np
+
+from make_references import write_csv
+
+HERE = Path(__file__).resolve().parent
+BACH_COMMIT = "13f3643008d5f3ac3f3f570eba408d2db9e7469c"
+RAYS = 4096
+SEED = 58013
+BACH_TIMEOUT = 5
+AUTO_RAY_TIMEOUT = 45
+
+
+def array_scalar(value):
+    return None if value is None else float(np.asarray(value).reshape(-1)[0])
+
+
+def base_row(point, method):
+    return {
+        "point_id": point["point_id"], "method": method, "log_estimate": None,
+        "log_lower": None, "log_upper": None, "log_remainder_bound": None,
+        "log_relative_bound": None, "terms": None, "tolerance_met": None,
+        "status": "not_run", "elapsed_ms": None, "timed_calls": None,
+        "raw_value": None, "raw_encoding": None, "fault": None, "reported_error": None,
+        "integration_terms": None, "diagnostics": "", "settings": "",
+    }
+
+
+def encode(row, value, mixed_log10=False):
+    if value is None or not math.isfinite(value):
+        row.update(raw_value=value, raw_encoding="missing", status="non_finite")
+    elif mixed_log10 and value < 0:
+        row.update(raw_value=value, raw_encoding="log10", status="returned_log10",
+                   log_estimate=value * math.log(10))
+    elif 0 < value <= 1:
+        row.update(raw_value=value, raw_encoding="probability", status="returned",
+                   log_estimate=math.log(value))
+    elif value == 0:
+        row.update(raw_value=value, raw_encoding="probability", status="returned_zero",
+                   log_estimate=float("-inf"))
+    else:
+        row.update(raw_value=value, raw_encoding="invalid_probability", status="invalid")
+
+
+def alarm(_signum, _frame):
+    raise TimeoutError
+
+
+def run_gx2(point, method, weights, df):
+    row = base_row(point, method)
+    ruben = method == "gx2_ruben"
+    if not ruben and any(d != int(d) for d in df):
+        row["status"] = "unsupported_fractional_df"
+        return row
+    dim = int(sum(df))
+    auto = method == "gx2_log_ray_auto"
+    force_mc = not auto and 2 < dim <= 4
+    qt = float(point["q"])
+    if ruben:
+        row["settings"] = "method=ruben; n_ruben=1000; internal absolute mass tolerance"
+    else:
+        strategy = "sampled" if force_mc or dim > 4 else "deterministic"
+        row["settings"] = (
+            f"method=ray; precision=log; strategy={strategy}; force_mc={force_mc}; "
+            f"n_rays={RAYS}; seed={SEED}; default quadrature tolerances"
+        )
+    if auto:
+        row["settings"] += f"; time cap={AUTO_RAY_TIMEOUT}s"
+
+    def call():
+        params = (qt, weights, df, [0] * len(weights), 0, 0)
+        if ruben:
+            return gx2.cdf(*params, side="upper", method="ruben",
+                           full_output=True, n_ruben=1000)
+        return gx2.cdf(
+            *params, side="upper", method="ray", full_output=True, precision="log",
+            n_rays=RAYS, rng=np.random.default_rng(SEED), force_mc=force_mc
+        )
+
+    attempts = 1 if auto else 3
+    timing = []
+    value = error = None
+    with warnings.catch_warnings(record=True) as captured:
+        warnings.simplefilter("always")
+        for _ in range(attempts):
+            start = time.perf_counter()
+            if auto:
+                signal.setitimer(signal.ITIMER_REAL, AUTO_RAY_TIMEOUT)
+            try:
+                raw_value, raw_error, _ = call()
+                value = array_scalar(raw_value)
+                error = array_scalar(raw_error)
+            except Exception as failure:
+                row["status"] = "timeout" if isinstance(failure, TimeoutError) else "error"
+                row["diagnostics"] = type(failure).__name__
+                break
+            finally:
+                if auto:
+                    signal.setitimer(signal.ITIMER_REAL, 0)
+                timing.append(1000 * (time.perf_counter() - start))
+    if row["status"] == "not_run":
+        encode(row, value, mixed_log10=not ruben)
+    row["elapsed_ms"] = statistics.median(timing)
+    row["timed_calls"] = len(timing)
+    row["reported_error"] = error
+    notes = list(dict.fromkeys(str(w.message).replace("\n", " ") for w in captured))
+    row["diagnostics"] = " | ".join(filter(None, [row["diagnostics"], *notes]))
+    return row
+
+
+def run_bach(point, executable, work, weights, df):
+    row = base_row(point, "bach")
+    if any(d != int(d) for d in df):
+        row["status"] = "unsupported_fractional_df"
+        return row
+    if executable is None:
+        row["status"] = "executable_unavailable"
+        return row
+    terms = [f"{w:.17g}" for w, d in zip(weights, df, strict=True) for _ in range(int(d))]
+    infile, outfile = work / "in.txt", work / "out.tsv"
+    infile.write_text(" ".join([*terms, point["q"]]) + "\n", encoding="ascii")
+    outfile.unlink(missing_ok=True)
+    row["settings"] = f"batch mode; -e 8 -c 17; time cap={BACH_TIMEOUT}s"
+    start = time.perf_counter()
+    try:
+        proc = subprocess.run(
+            [str(executable), "-i", "in.txt", "-o", "out.tsv", "-e", "8", "-c", "17"],
+            cwd=work, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+            check=False, timeout=BACH_TIMEOUT
+        )
+        row["fault"] = proc.returncode
+        row["diagnostics"] = proc.stderr.strip().replace("\n", " | ")
+        if proc.returncode != 0:
+            row["status"] = "nonzero_exit"
+        else:
+            with outfile.open(newline="") as f:
+                result = list(csv.DictReader(f, delimiter="\t"))
+            if len(result) != 1:
+                row["status"] = "unexpected_output_rows"
+            else:
+                encode(row, float(result[0]["p-value"]))
+                row["reported_error"] = float(result[0]["error-bound"])
+    except subprocess.TimeoutExpired:
+        row["status"] = "timeout"
+    except (OSError, ValueError, KeyError) as failure:
+        row["status"] = "error"
+        row["diagnostics"] = type(failure).__name__
+    row["elapsed_ms"] = 1000 * (time.perf_counter() - start)
+    row["timed_calls"] = 1
+    return row
+
+
+def main():
+    signal.signal(signal.SIGALRM, alarm)
+    bach_path = os.environ.get("QUADTAIL_BACH")
+    executable = Path(bach_path).resolve() if bach_path else None
+    if executable is not None and not os.access(executable, os.X_OK):
+        raise FileNotFoundError("QUADTAIL_BACH does not name an executable")
+    with (HERE / "cases.csv").open(newline="") as f:
+        points = list(csv.DictReader(f))
+    rows = []
+    with tempfile.TemporaryDirectory(prefix="bach-") as name:
+        work = Path(name)
+        for point in points:
+            weights = list(map(float, point["weights"].split("|")))
+            df = list(map(float, point["df"].split("|")))
+            rows.append(run_gx2(point, "gx2_ruben", weights, df))
+            rows.append(run_gx2(point, "gx2_log_ray", weights, df))
+            if point["case"] == "near_equal_df2" and point["q"] in {"600", "4500"}:
+                rows.append(run_gx2(point, "gx2_log_ray_auto", weights, df))
+            rows.append(run_bach(point, executable, work, weights, df))
+    write_csv(HERE / "external_results.csv", rows)
+    versions = [f"Python={platform.python_version()}"]
+    versions += [f"{pkg}={version(pkg)}" for pkg in ("gx2", "mpmath", "numpy", "scipy")]
+    versions.append(f"BACH={BACH_COMMIT if executable is not None else 'unavailable'}")
+    (HERE / "environment-python.txt").write_text("\n".join(versions) + "\n", encoding="ascii")
+
+
+if __name__ == "__main__":
+    main()

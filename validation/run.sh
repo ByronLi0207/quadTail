@@ -1,0 +1,28 @@
+#!/bin/sh
+# Reproduce the numerical evidence from a previously installed QuadTail build.
+set -eu
+repo=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$repo"
+work=${QUADTAIL_WORK:-"$repo/.work"}
+scratch=${QUADTAIL_VALIDATION_TMP:-"$work/tmp"}
+mkdir -p "$scratch"
+export TMPDIR
+TMPDIR=$(CDPATH= cd -- "$scratch" && pwd)
+export PYTHONDONTWRITEBYTECODE=1
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+export R_LIBS_USER="${R_LIBS_USER:-$work/library}"
+python=${QUADTAIL_PYTHON:-"$work/venv/bin/python"}
+if [ -z "${QUADTAIL_BACH:-}" ] && [ -x "$work/bach/bach" ]; then
+    export QUADTAIL_BACH="$work/bach/bach"
+fi
+
+Rscript --vanilla validation/get_data.R
+"$python" validation/check_references.py
+"$python" validation/make_references.py
+Rscript --vanilla validation/benchmark.R
+"$python" validation/compare_external.py
+Rscript --vanilla validation/assemble.R
+"$python" validation/check_endpoints.py
+Rscript --vanilla validation/ridge_analysis.R
+Rscript --vanilla validation/profile_tilts.R
+Rscript --vanilla validation/plot_performance.R

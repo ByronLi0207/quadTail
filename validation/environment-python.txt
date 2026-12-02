@@ -1,0 +1,6 @@
+Python=3.13.14
+gx2=1.6.1
+mpmath=1.4.1
+numpy=2.5.5
+scipy=1.18.1
+BACH=13f3643008d5f3ac3f3f570eba408d2db9e7469c

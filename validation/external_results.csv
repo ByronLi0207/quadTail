@@ -1,0 +1,231 @@
+point_id,method,log_estimate,log_lower,log_upper,log_remainder_bound,log_relative_bound,terms,tolerance_met,status,elapsed_ms,timed_calls,raw_value,raw_encoding,fault,reported_error,integration_terms,diagnostics,settings
+equal_df1_df3/1,gx2_ruben,-0.012515986839414012,,,,,,,returned,0.18333300067752134,3,0.9875620123723775,probability,,4.0489049792860504e-42,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+equal_df1_df3/1,gx2_log_ray,-0.012515986839408615,,,,,,,returned,0.6559159992320929,3,0.9875620123723828,probability,,4.656612873077393e-10,,,method=ray; precision=log; strategy=sampled; force_mc=True; n_rays=4096; seed=58013; default quadrature tolerances
+equal_df1_df3/1,bach,-0.012515986601313164,,,,,,,returned,299.23374999998487,1,0.9875620126075169,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+equal_df1_df3/2,gx2_ruben,-1.2472370315046513,,,,,,,returned,0.18700000146054663,3,0.28729749518364023,probability,,3.546301213162631e-23,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+equal_df1_df3/2,gx2_log_ray,-1.247237031504632,,,,,,,returned,0.6498340007965453,3,0.2872974951836458,probability,,0.0,,,method=ray; precision=log; strategy=sampled; force_mc=True; n_rays=4096; seed=58013; default quadrature tolerances
+equal_df1_df3/2,bach,-1.247237031504632,,,,,,,returned,281.0570830006327,1,0.2872974951836458,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+equal_df1_df3/3,gx2_ruben,-7.602104727212122,,,,,,,returned,0.16812500143714715,3,0.0004993992273820931,probability,,3.111683891366853e-16,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+equal_df1_df3/3,gx2_log_ray,-7.60210472720163,,,,,,,returned,0.7551669987151399,3,0.0004993992273873331,probability,,3.9382275817135387e-13,,,method=ray; precision=log; strategy=sampled; force_mc=True; n_rays=4096; seed=58013; default quadrature tolerances
+equal_df1_df3/3,bach,-7.602104727201629,,,,,,,returned,281.6159579997475,1,0.0004993992273873333,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+equal_df1_df3/4,gx2_ruben,-95.5003820665831,,,,,,,returned,0.17425000078219455,3,3.3474264916607955e-42,probability,,5.440092820663267e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+equal_df1_df3/4,gx2_log_ray,-95.38487948315874,,,,,,,returned,0.739792001695605,3,3.7572767357810334e-42,probability,,0.0,,,method=ray; precision=log; strategy=sampled; force_mc=True; n_rays=4096; seed=58013; default quadrature tolerances
+equal_df1_df3/4,bach,-95.38487948315874,,,,,,,returned,278.0022499991901,1,3.757276735781044e-42,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+equal_df1_df3/5,gx2_ruben,-inf,,,,,,,returned_zero,0.1658750006754417,3,0.0,probability,,5.440092820663267e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+equal_df1_df3/5,gx2_log_ray,-743.3414596327132,,,,,,,returned,0.7516670011682436,3,1.5e-323,probability,,0.0,,,method=ray; precision=log; strategy=sampled; force_mc=True; n_rays=4096; seed=58013; default quadrature tolerances
+equal_df1_df3/5,bach,-inf,,,,,,,returned_zero,276.50495799935015,1,0.0,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+equal_df1_df3/6,gx2_ruben,-inf,,,,,,,returned_zero,0.2299999996466795,3,0.0,probability,,5.440092820663267e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+equal_df1_df3/6,gx2_log_ray,-993.0922447210177,,,,,,,returned_log10,0.9359579998999834,3,-431.2944819032517,log10,,0.0,,"Some output values are too small for double precision. Returning their log10 values, which are negative.",method=ray; precision=log; strategy=sampled; force_mc=True; n_rays=4096; seed=58013; default quadrature tolerances
+equal_df1_df3/6,bach,-inf,,,,,,,returned_zero,281.69537499888975,1,0.0,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+near_equal_df2/1,gx2_ruben,-1.2776160388178452,,,,,,,returned,0.17029099944920745,3,0.2787009212935324,probability,,4.132725956011502e-25,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+near_equal_df2/1,gx2_log_ray,-1.2774352463041012,,,,,,,returned,0.7044169997243444,3,0.2787513128887502,probability,,0.00015608633499365074,,,method=ray; precision=log; strategy=sampled; force_mc=True; n_rays=4096; seed=58013; default quadrature tolerances
+near_equal_df2/1,bach,-1.2776160388175315,,,,,,,returned,282.8945830005978,1,0.2787009212936199,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+near_equal_df2/2,gx2_ruben,-3.2785368159677906,,,,,,,returned,0.20599999879777897,3,0.03768335417065772,probability,,1.4894273941595926e-20,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+near_equal_df2/2,gx2_log_ray,-3.278112145229983,,,,,,,returned,0.7465409998985706,3,0.037699360586964194,probability,,4.912903745291388e-05,,,method=ray; precision=log; strategy=sampled; force_mc=True; n_rays=4096; seed=58013; default quadrature tolerances
+near_equal_df2/2,bach,-3.2785368159670445,,,,,,,returned,280.5590410007426,1,0.037683354170685836,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+near_equal_df2/3,gx2_ruben,-7.753131829926765,,,,,,,returned,0.16929199955484364,3,0.00042939563843151155,probability,,4.08745056863611e-17,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+near_equal_df2/3,gx2_log_ray,-7.7521911812581585,,,,,,,returned,0.7496670004911721,3,0.0004297997388955933,probability,,1.2186441614104765e-06,,,method=ray; precision=log; strategy=sampled; force_mc=True; n_rays=4096; seed=58013; default quadrature tolerances
+near_equal_df2/3,bach,-7.753131829922025,,,,,,,returned,277.8692920001049,1,0.00042939563843354714,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+near_equal_df2/4,gx2_ruben,-12.457510463561974,,,,,,,returned,0.16995800069707911,3,3.888409069460641e-06,probability,,5.932208848082818e-16,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+near_equal_df2/4,gx2_log_ray,-12.456033960301315,,,,,,,returned,0.69199999961711,3,3.89415455870348e-06,probability,,1.703744681312488e-08,,,method=ray; precision=log; strategy=sampled; force_mc=True; n_rays=4096; seed=58013; default quadrature tolerances
+near_equal_df2/4,bach,-12.457510463319865,,,,,,,returned,284.9190840006486,1,3.8884090704020586e-06,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+near_equal_df2/5,gx2_ruben,-17.262437778453876,,,,,,,returned,0.17616699915379286,3,3.184333374343495e-08,probability,,1.359289035919115e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+near_equal_df2/5,gx2_log_ray,-17.26041041460431,,,,,,,returned,0.7076250003592577,3,3.190795725266466e-08,probability,,1.885768468105922e-10,,,method=ray; precision=log; strategy=sampled; force_mc=True; n_rays=4096; seed=58013; default quadrature tolerances
+near_equal_df2/5,bach,-17.26243776981782,,,,,,,returned,282.3292920002132,1,3.184333401843579e-08,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+near_equal_df2/6,gx2_ruben,-27.019732964060832,,,,,,,returned,0.17320900042250287,3,1.8428036815275737e-12,probability,,1.6624123471113323e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+near_equal_df2/6,gx2_log_ray,-27.01656629607822,,,,,,,returned,0.6501250009023352,3,1.848648478325351e-12,probability,,1.6543879482883748e-14,,,method=ray; precision=log; strategy=sampled; force_mc=True; n_rays=4096; seed=58013; default quadrature tolerances
+near_equal_df2/6,bach,-27.019731416416935,,,,,,,returned,284.1720830001577,1,1.842806533533653e-12,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+near_equal_df2/7,gx2_ruben,-36.87772234382179,,,,,,,returned,0.1766660006978782,3,9.642922601241122e-17,probability,,1.6653299076846686e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+near_equal_df2/7,gx2_log_ray,-36.87333131567339,,,,,,,returned,0.731791998987319,3,9.685358045246999e-17,probability,,1.155627437106291e-18,,,method=ray; precision=log; strategy=sampled; force_mc=True; n_rays=4096; seed=58013; default quadrature tolerances
+near_equal_df2/7,bach,-36.87767081822618,,,,,,,returned,287.49720899941167,1,9.643419471372244e-17,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+near_equal_df2/8,gx2_ruben,-46.78863751109411,,,,,,,returned,0.16916599997784942,3,4.785782013646706e-21,probability,,1.6653345344046573e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+near_equal_df2/8,gx2_log_ray,-46.78246822981681,,,,,,,returned,0.7104579999577254,3,4.815398110103032e-21,probability,,7.147808366453844e-23,,,method=ray; precision=log; strategy=sampled; force_mc=True; n_rays=4096; seed=58013; default quadrature tolerances
+near_equal_df2/8,bach,-46.78800679604462,,,,,,,returned,284.07195799991314,1,4.788801430482017e-21,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+near_equal_df2/9,gx2_ruben,-71.70362050605387,,,,,,,returned,0.17204200048581697,3,7.2362453206408e-32,probability,,1.6653345369377348e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+near_equal_df2/9,gx2_log_ray,-71.66580172762896,,,,,,,returned,0.7172909990913467,3,7.515151992228363e-32,probability,,1.6348117563877932e-33,,,method=ray; precision=log; strategy=sampled; force_mc=True; n_rays=4096; seed=58013; default quadrature tolerances
+near_equal_df2/9,bach,-71.67438317811634,,,,,,,returned,283.71545799927844,1,7.450937010417743e-32,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+near_equal_df2/10,gx2_ruben,-96.85269457916755,,,,,,,returned,0.1737080001475988,3,8.657832647296656e-43,probability,,1.6653345369377348e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+near_equal_df2/10,gx2_log_ray,-96.61841698170183,,,,,,,returned,0.7059999988996424,3,1.094345999435937e-42,probability,,3.0726642676046835e-44,,,method=ray; precision=log; strategy=sampled; force_mc=True; n_rays=4096; seed=58013; default quadrature tolerances
+near_equal_df2/10,gx2_log_ray_auto,-96.63002541929674,,,,,,,returned,728.3842500000901,1,1.0817158024533847e-42,probability,,,,,method=ray; precision=log; strategy=deterministic; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances; time cap=45s
+near_equal_df2/10,bach,-96.63002541988625,,,,,,,returned,278.91524999904505,1,1.0817158018156945e-42,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+near_equal_df2/11,gx2_ruben,-148.20368191222337,,,,,,,returned,0.1712080011202488,3,4.324727499009801e-65,probability,,1.6653345369377348e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+near_equal_df2/11,gx2_log_ray,-146.58683741622605,,,,,,,returned,0.7014170005277265,3,2.1784389349248276e-64,probability,,8.499005888991486e-66,,,method=ray; precision=log; strategy=sampled; force_mc=True; n_rays=4096; seed=58013; default quadrature tolerances
+near_equal_df2/11,bach,-146.6042995339175,,,,,,,returned,279.87695800038637,1,2.1407289838835645e-64,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+near_equal_df2/12,gx2_ruben,-200.8254757889768,,,,,,,returned,0.165082999956212,3,6.061833999638049e-88,probability,,1.6653345369377348e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+near_equal_df2/12,gx2_log_ray,-196.57669827424252,,,,,,,returned,0.6653749987890478,3,4.244481731921513e-86,probability,,2.0410306570754464e-87,,,method=ray; precision=log; strategy=sampled; force_mc=True; n_rays=4096; seed=58013; default quadrature tolerances
+near_equal_df2/12,bach,-179.20353614089836,,,,,,,returned,276.3228749990958,1,1.4889945784645595e-78,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+near_equal_df2/13,gx2_ruben,-308.4376623773074,,,,,,,returned,0.16779100042185746,3,1.1148725393514997e-134,probability,,1.6653345369377348e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+near_equal_df2/13,gx2_log_ray,-296.5648252103959,,,,,,,returned,0.676499999826774,3,1.5978385118703505e-129,probability,,1.000547471769195e-130,,,method=ray; precision=log; strategy=sampled; force_mc=True; n_rays=4096; seed=58013; default quadrature tolerances
+near_equal_df2/13,bach,-179.20353614089836,,,,,,,returned,277.97041699886904,1,1.4889945784645595e-78,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+near_equal_df2/14,gx2_ruben,-528.2907309026364,,,,,,,returned,0.167124999279622,3,3.6834156445922583e-230,probability,,1.6653345369377348e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+near_equal_df2/14,gx2_log_ray,-496.54393342176655,,,,,,,returned,0.6689170004392508,3,2.2579259370530675e-216,probability,,0.0,,,method=ray; precision=log; strategy=sampled; force_mc=True; n_rays=4096; seed=58013; default quadrature tolerances
+near_equal_df2/14,bach,-179.20353614089836,,,,,,,returned,279.4356249996781,1,1.4889945784645595e-78,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+near_equal_df2/15,gx2_ruben,-inf,,,,,,,returned_zero,0.16325000069628004,3,0.0,probability,,1.6653345369377348e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+near_equal_df2/15,gx2_log_ray,-746.5228322130059,,,,,,,returned_log10,0.7501250001951121,3,-324.21074664489555,log10,,0.0,,"Some output values are too small for double precision. Returning their log10 values, which are negative.",method=ray; precision=log; strategy=sampled; force_mc=True; n_rays=4096; seed=58013; default quadrature tolerances
+near_equal_df2/15,gx2_log_ray_auto,-inf,,,,,,,returned_zero,791.0408750012721,1,0.0,probability,,,,"100.0% of rays contain probabilities less than realmin=1e-308, returning 0. Set precision to 'log' or 'vpa' to compute these.",method=ray; precision=log; strategy=deterministic; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances; time cap=45s
+near_equal_df2/15,bach,-179.20353614089836,,,,,,,returned,284.4397500011837,1,1.4889945784645595e-78,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+near_equal_df2/16,gx2_ruben,-inf,,,,,,,returned_zero,0.16466600027342793,3,0.0,probability,,1.6653345369377348e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+near_equal_df2/16,gx2_log_ray,-996.5054536346858,,,,,,,returned_log10,0.7604170004924526,3,-432.77681970004073,log10,,0.0,,"Some output values are too small for double precision. Returning their log10 values, which are negative.",method=ray; precision=log; strategy=sampled; force_mc=True; n_rays=4096; seed=58013; default quadrature tolerances
+near_equal_df2/16,bach,-179.20353614089836,,,,,,,returned,284.88712499893154,1,1.4889945784645595e-78,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+tiny_weight_df2/1,gx2_ruben,,,,,,,,non_finite,1.2246250007592607,3,nan,missing,,nan,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+tiny_weight_df2/1,gx2_log_ray,-0.16683943212978553,,,,,,,returned,0.8585000014136313,3,0.8463354947155174,probability,,0.007687016988828497,,,method=ray; precision=log; strategy=sampled; force_mc=True; n_rays=4096; seed=58013; default quadrature tolerances
+tiny_weight_df2/1,bach,-0.16633327609876272,,,,,,,returned,284.48245800063887,1,0.8467639809617372,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+tiny_weight_df2/2,gx2_ruben,,,,,,,,non_finite,1.2421249994076788,3,nan,missing,,nan,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+tiny_weight_df2/2,gx2_log_ray,-0.9919728825960957,,,,,,,returned,1.0299160003341967,3,0.3708443364975045,probability,,0.008128407367330915,,,method=ray; precision=log; strategy=sampled; force_mc=True; n_rays=4096; seed=58013; default quadrature tolerances
+tiny_weight_df2/2,bach,-0.9996666110987628,,,,,,,returned,286.57737499997893,1,0.36800210854095583,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+tiny_weight_df2/3,gx2_ruben,,,,,,,,non_finite,1.2312919989199145,3,nan,missing,,nan,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+tiny_weight_df2/3,gx2_log_ray,-2.4868996661288856,,,,,,,returned,0.8517499991285149,3,0.08316741403311873,probability,,0.002887653273876889,,,method=ray; precision=log; strategy=sampled; force_mc=True; n_rays=4096; seed=58013; default quadrature tolerances
+tiny_weight_df2/3,bach,-2.4996666110987626,,,,,,,returned,284.8978330002865,1,0.08211236941370334,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+tiny_weight_df2/4,gx2_ruben,,,,,,,,non_finite,1.2043749993608799,3,nan,missing,,nan,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+tiny_weight_df2/4,gx2_log_ray,-9.962522396074515,,,,,,,returned,0.8386669996980345,3,4.713369612449256e-05,probability,,3.2767233879465912e-06,,,method=ray; precision=log; strategy=sampled; force_mc=True; n_rays=4096; seed=58013; default quadrature tolerances
+tiny_weight_df2/4,bach,-9.999666611098762,,,,,,,returned,283.85508300016227,1,4.541506811852434e-05,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+tiny_weight_df2/5,gx2_ruben,,,,,,,,non_finite,1.2469169996620622,3,nan,missing,,nan,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+tiny_weight_df2/5,gx2_log_ray,-99.8960156637058,,,,,,,returned,0.909833999685361,3,4.127733339206254e-44,probability,,8.316793862452557e-45,,,method=ray; precision=log; strategy=sampled; force_mc=True; n_rays=4096; seed=58013; default quadrature tolerances
+tiny_weight_df2/5,bach,-99.99966661109876,,,,,,,returned,284.3202920012118,1,3.7213164148257763e-44,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+tiny_weight_df2/6,gx2_ruben,,,,,,,,non_finite,1.2826249985664617,3,nan,missing,,nan,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+tiny_weight_df2/6,gx2_log_ray,-999.8840058588236,,,,,,,returned_log10,0.8196670005418127,3,-434.2441062878058,log10,,0.0,,"Some output values are too small for double precision. Returning their log10 values, which are negative.",method=ray; precision=log; strategy=sampled; force_mc=True; n_rays=4096; seed=58013; default quadrature tolerances
+tiny_weight_df2/6,bach,-184.75956572186865,,,,,,,returned,294.4840000000113,1,5.753606126401608e-81,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+wide_df2/1,gx2_ruben,,,,,,,,non_finite,1.6337500001100125,3,nan,missing,,nan,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+wide_df2/1,gx2_log_ray,-0.10134244425166268,,,,,,,returned,1.1430419999669539,3,0.9036235392100539,probability,,0.004656897265379958,,,method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+wide_df2/1,bach,-0.1023760142054812,,,,,,,returned,283.73287500107836,1,0.9026900635596558,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+wide_df2/2,gx2_ruben,,,,,,,,non_finite,1.2017499993817182,3,nan,missing,,nan,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+wide_df2/2,gx2_log_ray,-1.2313437421574795,,,,,,,returned,0.8980830007203622,3,0.29190007559177317,probability,,0.0069336190603442125,,,method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+wide_df2/2,bach,-1.250158336154488,,,,,,,returned,280.0351250007225,1,0.2864594363836094,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+wide_df2/3,gx2_ruben,,,,,,,,non_finite,1.1970840005233185,3,nan,missing,,nan,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+wide_df2/3,gx2_log_ray,-2.871769050990676,,,,,,,returned,0.7580420005979249,3,0.05659871195613573,probability,,0.0024070568902159416,,,method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+wide_df2/3,bach,-2.9047039733560194,,,,,,,returned,277.72170800017193,1,0.05476500010133759,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+wide_df2/4,gx2_ruben,,,,,,,,non_finite,1.2403330001689028,3,nan,missing,,nan,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+wide_df2/4,gx2_log_ray,-9.509495113502561,,,,,,,returned,0.7536250013799872,3,7.414446682779345e-05,probability,,7.780355002909304e-06,,,method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+wide_df2/4,bach,-9.570925026974763,,,,,,,returned,281.1015410006803,1,6.972685453367406e-05,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+wide_df2/5,gx2_ruben,,,,,,,,non_finite,1.247207999767852,3,nan,missing,,nan,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+wide_df2/5,gx2_log_ray,-39.49803409319685,,,,,,,returned,0.9032500001922017,3,7.018135473515824e-18,probability,,2.549685426534913e-18,,,method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+wide_df2/5,bach,-39.570925026253235,,,,,,,returned,275.7896670009359,1,6.524776160000661e-18,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+wide_df2/6,gx2_ruben,,,,,,,,non_finite,1.1963329998252448,3,nan,missing,,nan,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+wide_df2/6,gx2_log_ray,-99.53392106823547,,,,,,,returned,0.9436250002181623,3,5.928807066229805e-44,probability,,4.4724680658433434e-44,,,method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+wide_df2/6,bach,-99.57092502625324,,,,,,,returned,276.62633300133166,1,5.713427266923146e-44,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+wide_df2/7,gx2_ruben,,,,,,,,non_finite,1.253915999768651,3,nan,missing,,nan,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+wide_df2/7,gx2_log_ray,-1006.3414397229373,,,,,,,returned_log10,0.8225839992519468,3,-437.04853418224553,log10,,0.0,,"Some output values are too small for double precision. Returning their log10 values, which are negative.",method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+wide_df2/7,bach,-180.1937178386322,,,,,,,returned,279.56691600047634,1,5.531751586110551e-79,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+rank64/1,gx2_ruben,-0.014789379941885353,,,,,,,returned,0.31358299929706845,3,0.9853194457887466,probability,,1.050476025705955e-67,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+rank64/1,gx2_log_ray,-0.015010358047544123,,,,,,,returned,2.9387920003500767,3,0.9851017358196017,probability,,0.00036065286514515434,,,method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+rank64/1,bach,-0.014789379942083552,,,,,,,returned,362.1987499991519,1,0.9853194457885514,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+rank64/2,gx2_ruben,-0.7468021620991967,,,,,,,returned,0.31854100052441936,3,0.47387952223271035,probability,,4.992551482197909e-44,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+rank64/2,gx2_log_ray,-0.7520869596106874,,,,,,,returned,3.5216669984947657,3,0.4713817707815186,probability,,0.0036379043168480603,,,method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+rank64/2,bach,-0.7468021945405855,,,,,,,returned,371.3761670005624,1,0.4738795068594008,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+rank64/3,gx2_ruben,-4.022990331399604,,,,,,,returned,0.3255419997003628,3,0.017899359813219537,probability,,8.848685270462112e-29,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+rank64/3,gx2_log_ray,-4.037748579785653,,,,,,,returned,2.9268329999467824,3,0.017637136354083403,probability,,0.00045246525575537487,,,method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+rank64/3,bach,-4.022990405400408,,,,,,,returned,370.44925000009243,1,0.017899358488652567,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+rank64/4,gx2_ruben,-13.54036537913059,,,,,,,returned,0.322750000123051,3,1.3167218211303684e-06,probability,,1.3056052767764108e-17,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+rank64/4,gx2_log_ray,-13.544725060489887,,,,,,,returned,2.6610000004438916,3,1.3109938287348187e-06,probability,,1.145800828393309e-07,,,method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+rank64/4,bach,-13.540365372445732,,,,,,,returned,374.0408329995262,1,1.316721829932465e-06,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+rank64/5,gx2_ruben,-55.79792105819983,,,,,,,returned,0.3153750003548339,3,5.851548146449047e-25,probability,,9.769962616397412e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+rank64/5,gx2_log_ray,-53.00834436557944,,,,,,,returned,2.853250000043772,3,9.52288516346152e-24,probability,,8.1766343557008e-24,,,method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+rank64/5,bach,-53.472574231258776,,,,,,,returned,398.94183300020813,1,5.9862669286818025e-24,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+rank64/6,gx2_ruben,-419.86774947244453,,,,,,,returned,0.31970800046110526,3,4.505606658940682e-183,probability,,9.769962616701378e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+rank64/6,gx2_log_ray,-250.0767034966558,,,,,,,returned,2.4010409997572424,3,2.472109017850391e-109,probability,,4.67848282589309e-109,,,method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+rank64/6,bach,-242.18042946170064,,,,,,,returned,380.4863329987711,1,6.64317754973473e-106,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+rank64/7,gx2_ruben,-inf,,,,,,,returned_zero,0.3019579999090638,3,0.0,probability,,9.769962616701378e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+rank64/7,gx2_log_ray,-1017.81735714815,,,,,,,returned_log10,2.215000000433065,3,-442.03246179479277,log10,,0.0,,"Some output values are too small for double precision. Returning their log10 values, which are negative.",method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+rank64/7,bach,-inf,,,,,,,returned_zero,372.78333400172414,1,0.0,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+rank24_distinct/1,gx2_ruben,-0.02087745451486456,,,,,,,returned,0.31720799961476587,3,0.9793389707854864,probability,,1.6631200299953577e-68,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+rank24_distinct/1,gx2_log_ray,-0.020991816980215298,,,,,,,returned,1.4290830004028976,3,0.9792269775704054,probability,,0.00032881703971587416,,,method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+rank24_distinct/1,bach,-0.020877454514897777,,,,,,,returned,282.9729579989362,1,0.9793389707854538,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+rank24_distinct/2,gx2_ruben,-1.5860832036060128,,,,,,,returned,0.33741600054781884,3,0.20472591312054972,probability,,1.9232082600105244e-38,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+rank24_distinct/2,gx2_log_ray,-1.5914499262523634,,,,,,,returned,1.471375000619446,3,0.20363014888766195,probability,,0.0023417911239278556,,,method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+rank24_distinct/2,bach,-1.5860832036057066,,,,,,,returned,282.26749999885214,1,0.2047259131206124,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+rank24_distinct/3,gx2_ruben,-8.643056429283419,,,,,,,returned,0.3349580001668073,3,0.0001763470853110745,probability,,1.3175700550125122e-21,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+rank24_distinct/3,gx2_log_ray,-8.65914072188681,,,,,,,returned,1.4728750011272496,3,0.00017353335627185733,probability,,8.484065530233621e-06,,,method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+rank24_distinct/3,bach,-8.64305642923904,,,,,,,returned,282.16375000010885,1,0.00017634708531890058,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+rank24_distinct/4,gx2_ruben,-27.2735170534576,,,,,,,returned,0.3244580002501607,3,1.4297563747800022e-12,probability,,7.62514326257512e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+rank24_distinct/4,gx2_log_ray,-27.304175692404016,,,,,,,returned,1.4007089994265698,3,1.3865871268629709e-12,probability,,3.7031110469549503e-13,,,method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+rank24_distinct/4,bach,-27.272423393959414,,,,,,,returned,285.7232500009559,1,1.4313208967906084e-12,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+rank24_distinct/5,gx2_ruben,-74.48050804114933,,,,,,,returned,0.3176669997628778,3,4.503253014173251e-33,probability,,8.992806499463768e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+rank24_distinct/5,gx2_log_ray,-67.99473755681552,,,,,,,returned,1.2673330002144212,3,2.9529811901706423e-30,probability,,3.1211361547248388e-30,,,method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+rank24_distinct/5,bach,-67.0577624679486,,,,,,,returned,287.1225830003823,1,7.536744477506621e-30,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+rank24_distinct/6,gx2_ruben,-inf,,,,,,,returned_zero,0.32862499938346446,3,0.0,probability,,8.992806499463768e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+rank24_distinct/6,gx2_log_ray,-422.48420670412014,,,,,,,returned,1.2915419993078103,3,3.291852271422087e-184,probability,,0.0,,,method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+rank24_distinct/6,bach,-387.05485256113565,,,,,,,returned,289.917083000546,1,8.020719690786288e-169,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+rank24_distinct/7,gx2_ruben,-inf,,,,,,,returned_zero,0.3192910007783212,3,0.0,probability,,8.992806499463768e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+rank24_distinct/7,gx2_log_ray,-1108.7846032684881,,,,,,,returned_log10,1.2302499999350403,3,-481.53903481879064,log10,,0.0,,"Some output values are too small for double precision. Returning their log10 values, which are negative.",method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+rank24_distinct/7,bach,-inf,,,,,,,returned_zero,286.190541999531,1,0.0,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+gaussian_ellipse/1,gx2_ruben,-0.2823803348244373,,,,,,,returned,0.22987499869486783,3,0.7539868625313597,probability,,1.9318518534800027e-165,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+gaussian_ellipse/1,gx2_log_ray,-0.2823803348244258,,,,,,,returned,5.30412499938393,3,0.7539868625313684,probability,,,,,method=ray; precision=log; strategy=deterministic; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+gaussian_ellipse/1,bach,-0.2823803320619939,,,,,,,returned,279.28858300037973,1,0.7539868646142057,probability,0,9.867241317882496e-13,,,batch mode; -e 8 -c 17; time cap=5s
+gaussian_ellipse/2,gx2_ruben,-1.5367012043862796,,,,,,,returned,0.22462500055553392,3,0.21508946860091901,probability,,1.7580074218162232e-100,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+gaussian_ellipse/2,gx2_log_ray,-1.5367012043862396,,,,,,,returned,4.803042000276037,3,0.21508946860092762,probability,,,,,method=ray; precision=log; strategy=deterministic; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+gaussian_ellipse/2,bach,-1.5367012043404427,,,,,,,returned,277.34058299938624,1,0.21508946861077807,probability,0,2.9346774260780557e-10,,,batch mode; -e 8 -c 17; time cap=5s
+gaussian_ellipse/3,gx2_ruben,-3.422753575782272,,,,,,,returned,0.2190000013797544,3,0.032622482672420204,probability,,8.715085467337069e-69,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+gaussian_ellipse/3,gx2_log_ray,-3.422753575782008,,,,,,,returned,5.0507920004747575,3,0.0326224826724288,probability,,,,,method=ray; precision=log; strategy=deterministic; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+gaussian_ellipse/3,bach,-3.4227535757556624,,,,,,,returned,274.7768749995885,1,0.03262248267328826,probability,0,1.2592585812456673e-10,,,batch mode; -e 8 -c 17; time cap=5s
+gaussian_ellipse/4,gx2_ruben,-8.919178870365952,,,,,,,returned,0.22775000070396345,3,0.00013379806525316948,probability,,2.57340685052429e-35,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+gaussian_ellipse/4,gx2_log_ray,-8.919178870302002,,,,,,,returned,4.845417000979069,3,0.00013379806526172606,probability,,,,,method=ray; precision=log; strategy=deterministic; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+gaussian_ellipse/4,bach,-8.919178870302233,,,,,,,returned,276.9126250004774,1,0.000133798065261695,probability,0,4.377693204657197e-14,,,batch mode; -e 8 -c 17; time cap=5s
+gaussian_ellipse/5,gx2_ruben,-21.885006319962837,,,,,,,returned,0.22916699890629388,3,3.1294103805242996e-10,probability,,1.250979168865199e-16,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+gaussian_ellipse/5,gx2_log_ray,-21.884979220015623,,,,,,,returned,4.839749999518972,3,3.1294951885295544e-10,probability,,,,,method=ray; precision=log; strategy=deterministic; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+gaussian_ellipse/5,bach,-21.884979220013644,,,,,,,returned,279.11104099985096,1,3.1294951885357495e-10,probability,0,8.983042380382325e-22,,,batch mode; -e 8 -c 17; time cap=5s
+gaussian_ellipse/6,gx2_ruben,-168.82310471601073,,,,,,,returned,0.22770799841964617,3,4.797966419544712e-74,probability,,8.43769498715119e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+gaussian_ellipse/6,gx2_log_ray,-102.67591236423661,,,,,,,returned,4.79237500076124,3,2.5610486934680273e-45,probability,,,,,method=ray; precision=log; strategy=deterministic; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+gaussian_ellipse/6,bach,-102.67590767693369,,,,,,,returned,286.09483299987915,1,2.5610606979071818e-45,probability,0,3.4639699062301704e-44,,,batch mode; -e 8 -c 17; time cap=5s
+gaussian_ellipse/7,gx2_ruben,-inf,,,,,,,returned_zero,0.22104100025899243,3,0.0,probability,,8.43769498715119e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+gaussian_ellipse/7,gx2_log_ray,-inf,,,,,,,returned_zero,5.226374998528627,3,0.0,probability,,,,"100.0% of rays contain probabilities less than realmin=1e-308, returning 0. Set precision to 'log' or 'vpa' to compute these.",method=ray; precision=log; strategy=deterministic; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+gaussian_ellipse/7,bach,-inf,,,,,,,returned_zero,291.66116600026726,1,0.0,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+fractional_pair/1,gx2_ruben,-0.015269874860786544,,,,,,,returned,0.19804099974862766,3,0.9848461185263295,probability,,7.486932492902404e-104,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+fractional_pair/1,gx2_log_ray,,,,,,,,unsupported_fractional_df,,,,,,,,,
+fractional_pair/1,bach,,,,,,,,unsupported_fractional_df,,,,,,,,,
+fractional_pair/2,gx2_ruben,-0.5627734078200486,,,,,,,returned,0.21329199989850167,3,0.5696270629451277,probability,,1.1536305054852822e-59,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+fractional_pair/2,gx2_log_ray,,,,,,,,unsupported_fractional_df,,,,,,,,,
+fractional_pair/2,bach,,,,,,,,unsupported_fractional_df,,,,,,,,,
+fractional_pair/3,gx2_ruben,-2.0825429590776436,,,,,,,returned,0.1732500004436588,3,0.12461292337862528,probability,,2.0136065481100773e-41,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+fractional_pair/3,gx2_log_ray,,,,,,,,unsupported_fractional_df,,,,,,,,,
+fractional_pair/3,bach,,,,,,,,unsupported_fractional_df,,,,,,,,,
+fractional_pair/4,gx2_ruben,-8.108845289287961,,,,,,,returned,0.16762499944888987,3,0.0003008660859799749,probability,,4.6673864660483026e-23,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+fractional_pair/4,gx2_log_ray,,,,,,,,unsupported_fractional_df,,,,,,,,,
+fractional_pair/4,bach,,,,,,,,unsupported_fractional_df,,,,,,,,,
+fractional_pair/5,gx2_ruben,-37.34740666853229,,,,,,,returned,0.1657089997024741,3,6.028751326116842e-17,probability,,8.546132522202864e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+fractional_pair/5,gx2_log_ray,,,,,,,,unsupported_fractional_df,,,,,,,,,
+fractional_pair/5,bach,,,,,,,,unsupported_fractional_df,,,,,,,,,
+fractional_pair/6,gx2_ruben,-113.79791235367719,,,,,,,returned,0.16324999887729064,3,3.786122074866944e-50,probability,,8.548717289613705e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+fractional_pair/6,gx2_log_ray,,,,,,,,unsupported_fractional_df,,,,,,,,,
+fractional_pair/6,bach,,,,,,,,unsupported_fractional_df,,,,,,,,,
+fractional_pair/7,gx2_ruben,-inf,,,,,,,returned_zero,0.17808299890020862,3,0.0,probability,,8.548717289613705e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+fractional_pair/7,gx2_log_ray,,,,,,,,unsupported_fractional_df,,,,,,,,,
+fractional_pair/7,bach,,,,,,,,unsupported_fractional_df,,,,,,,,,
+tilt_tradeoff/1,gx2_ruben,-0.024960433216462605,,,,,,,returned,0.21108299915795214,3,0.9753485026679525,probability,,5.58330831650292e-41,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+tilt_tradeoff/1,gx2_log_ray,-0.025049601483483657,,,,,,,returned,2.6635840004018974,3,0.9752615364096009,probability,,0.00019028777029673593,,,method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+tilt_tradeoff/1,bach,-0.024960433216709158,,,,,,,returned,335.8935409996775,1,0.975348502667712,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+tilt_tradeoff/2,gx2_ruben,-2.7470636480886723,,,,,,,returned,0.22445799913839437,3,0.06411585177230353,probability,,1.3215596296769926e-23,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+tilt_tradeoff/2,gx2_log_ray,-2.750892743910193,,,,,,,returned,2.9165830001147697,3,0.06387081546533148,probability,,0.0007507671243518854,,,method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+tilt_tradeoff/2,bach,-2.7470636480674564,,,,,,,returned,334.56795800157124,1,0.0641158517736638,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+tilt_tradeoff/3,gx2_ruben,-19.42114378116063,,,,,,,returned,0.23554200015496463,3,3.6770913873325013e-09,probability,,3.2738161659128086e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+tilt_tradeoff/3,gx2_log_ray,-19.494115724360725,,,,,,,returned,2.277916999446461,3,3.4183231116071307e-09,probability,,6.848376417930702e-10,,,method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+tilt_tradeoff/3,bach,-19.421142545555487,,,,,,,returned,333.89754200106836,1,3.677095930768339e-09,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+tilt_tradeoff/4,gx2_ruben,-73.57136563626113,,,,,,,returned,0.22029200044926256,3,1.1177942675952215e-32,probability,,6.772360450213455e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+tilt_tradeoff/4,gx2_log_ray,-75.38455322101026,,,,,,,returned,2.1331250009097857,3,1.823494741993909e-33,probability,,2.4441702332770893e-33,,,method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+tilt_tradeoff/4,bach,-69.34416041401872,,,,,,,returned,333.14654100104235,1,7.6597356200010746e-31,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+tilt_tradeoff/5,gx2_ruben,-433.88820048143816,,,,,,,returned,0.2124580005329335,3,3.670698953347392e-189,probability,,6.772360450213455e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+tilt_tradeoff/5,gx2_log_ray,-356.9394091019149,,,,,,,returned,1.9549160006135935,3,9.62020337355355e-156,probability,,1.8416434381820163e-155,,,method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+tilt_tradeoff/5,bach,-279.3441604139958,,,,,,,returned,346.0055840005225,1,4.812520364925638e-122,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+tilt_tradeoff/6,gx2_ruben,-inf,,,,,,,returned_zero,0.22195900055521633,3,0.0,probability,,6.772360450213455e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+tilt_tradeoff/6,gx2_log_ray,-1220.634662747678,,,,,,,returned_log10,1.9415419992583338,3,-530.1148984511533,log10,,0.0,,"Some output values are too small for double precision. Returning their log10 values, which are negative.",method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+tilt_tradeoff/6,bach,-inf,,,,,,,returned_zero,345.1155419988936,1,0.0,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+three_exponentials/1,gx2_ruben,-inf,,,,,,,returned_zero,0.3152919998683501,3,0.0,probability,,9.325873406851315e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+three_exponentials/1,gx2_log_ray,-499.4009193023562,,,,,,,returned,1.0404999993625097,3,1.29698958774832e-217,probability,,0.0,,,method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+three_exponentials/1,bach,-498.4959226032237,,,,,,,returned,287.3677500010672,1,3.20605938303376e-217,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+three_exponentials/2,gx2_ruben,-inf,,,,,,,returned_zero,0.24770799973339308,3,0.0,probability,,9.325873406851315e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+three_exponentials/2,gx2_log_ray,-1001.5950195443389,,,,,,,returned_log10,0.8667090005474165,3,-434.98719008988604,log10,,0.0,,"Some output values are too small for double precision. Returning their log10 values, which are negative.",method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+three_exponentials/2,bach,-inf,,,,,,,returned_zero,281.4250000010361,1,0.0,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+three_exponentials/3,gx2_ruben,-inf,,,,,,,returned_zero,0.2475829987815814,3,0.0,probability,,9.325873406851315e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+three_exponentials/3,gx2_log_ray,-1504.1172499426368,,,,,,,returned_log10,0.8239589988079388,3,-653.2298217855813,log10,,0.0,,"Some output values are too small for double precision. Returning their log10 values, which are negative.",method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+three_exponentials/3,bach,-inf,,,,,,,returned_zero,279.7635410006478,1,0.0,probability,0,0.0,,,batch mode; -e 8 -c 17; time cap=5s
+high_shape/1,gx2_ruben,-265.4895589141872,,,,,,,returned,0.3790829996432876,3,5.004371713514471e-116,probability,,7.771561172376096e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+high_shape/1,gx2_log_ray,-199.8358129395145,,,,,,,returned,8.123542000248563,3,1.6308317340533066e-87,probability,,1.1020707332845e-87,,,method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+high_shape/1,bach,,,,,,,,timeout,5003.715582999575,1,,,,,,,batch mode; -e 8 -c 17; time cap=5s
+high_shape/2,gx2_ruben,-inf,,,,,,,returned_zero,0.3751250005734619,3,0.0,probability,,7.771561172376096e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+high_shape/2,gx2_log_ray,-742.1374868283872,,,,,,,returned,7.076249999954598,3,5e-323,probability,,0.0,,,method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+high_shape/2,bach,,,,,,,,timeout,5003.928707999876,1,,,,,,,batch mode; -e 8 -c 17; time cap=5s
+high_shape/3,gx2_ruben,-inf,,,,,,,returned_zero,0.38087500070105307,3,0.0,probability,,7.771561172376096e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+high_shape/3,gx2_log_ray,-1243.7851991984414,,,,,,,returned_log10,7.7725409992126515,3,-540.1690486848199,log10,,0.0,,"Some output values are too small for double precision. Returning their log10 values, which are negative.",method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+high_shape/3,bach,,,,,,,,timeout,5004.445374999705,1,,,,,,,batch mode; -e 8 -c 17; time cap=5s
+ridge_observed/1,gx2_ruben,-103.06628771455827,,,,,,,returned,0.2522920003684703,3,1.733324897661679e-45,probability,,8.104628079763643e-15,,,method=ruben; n_ruben=1000; internal absolute mass tolerance
+ridge_observed/1,gx2_log_ray,-86.56049286210316,,,,,,,returned,0.7492919994547265,3,2.554204108665291e-38,probability,,2.0314098604400665e-39,,,method=ray; precision=log; strategy=sampled; force_mc=False; n_rays=4096; seed=58013; default quadrature tolerances
+ridge_observed/1,bach,-86.521160187843,,,,,,,returned,436.121999999159,1,2.6566697000417017e-38,probability,0,9.426925904926147e-49,,,batch mode; -e 8 -c 17; time cap=5s

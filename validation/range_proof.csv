@@ -1,0 +1,2 @@
+weights,df,q_low,q_high,terms,joint_log_relative_upper,mass_log_relative_lower,ratio_factor_lower,target,comparison
+"1.5,2,3","20,60,140",5990,6010,1286,-38.80402447,53.12883507,1.30861068,1e-8,exact rational inequalities

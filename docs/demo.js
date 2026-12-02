@@ -1,0 +1,191 @@
+"use strict";
+
+const threshold = document.getElementById("threshold");
+const method = document.getElementById("method-select");
+const budget = document.getElementById("budget-select");
+const readout = document.getElementById("readout");
+const out = document.getElementById("output-record");
+const rows = typeof DEMO_ROWS === "undefined" ? [] : DEMO_ROWS;
+
+if (rows.length > 0) {
+  const thresholds = [...new Set(rows.map((row) => row.q))].sort((a, b) => a - b);
+  const start = thresholds.indexOf(600);
+  threshold.max = String(thresholds.length - 1);
+  threshold.value = String(start);
+  const spotlight = rows.filter((row) => row.q === 600 && row.method === "joint");
+  const full = spotlight.find((row) => row.tolerance_met);
+  document.getElementById("intro-reference").textContent = probabilityText(full.log_reference);
+  if (Number.isFinite(full.farebrother_log)) {
+    document.getElementById("intro-baseline").textContent =
+      ", while Farebrother returned " + probabilityText(full.farebrother_log);
+  }
+  document.getElementById("spotlight-records").replaceChildren(
+    ...spotlight.map((row) => tableRow([
+      row.max_terms,
+      logText(row.log_lower),
+      logText(row.log_upper),
+      row.terms,
+      row.tolerance_met ? "Met" : "Unmet"
+    ]))
+  );
+  for (const input of [threshold, method, budget]) {
+    input.disabled = false;
+    input.addEventListener("input", update);
+  }
+  update();
+
+  function update() {
+    const wanted = thresholds[Number(threshold.value)];
+    const series = rows.filter((row) =>
+      row.method === method.value && row.max_terms === Number(budget.value));
+    const record = series.find((row) => row.q === wanted);
+    document.getElementById("threshold-output").textContent = String(wanted);
+    threshold.setAttribute("aria-valuetext", String(wanted));
+    const message = record.tolerance_met ? "met" : "did not meet";
+    const suffix = record.terms === 1 ? "term" : "terms";
+    readout.textContent = "At q = " + wanted + ", QuadTail " + message +
+      " the " + scientificText(record.rel_tol) +
+      " relative truncation tolerance after " + record.terms + " " + suffix +
+      " (" + record.status + ").";
+    out.replaceChildren(
+      resultRow("Log lower endpoint", logText(record.log_lower), "log_lower", record.log_lower),
+      resultRow("Log upper endpoint", logText(record.log_upper), "log_upper", record.log_upper),
+      resultRow("Log omitted-tail bound", logText(record.log_remainder_bound),
+        "log_remainder_bound", record.log_remainder_bound),
+      resultRow("Log relative truncation bound", logText(record.log_relative_bound),
+        "log_relative_bound", record.log_relative_bound),
+      resultRow("Log analytic reference", logText(record.log_reference), "log_reference",
+        record.log_reference),
+      resultRow("Log Farebrother estimate", logText(record.farebrother_log), "farebrother_log",
+        record.farebrother_log),
+      resultRow("Log gx2 sampled ray estimate", logText(record.sampled_ray_log),
+        "sampled_ray_log", record.sampled_ray_log),
+      resultRow("Log gx2 default ray estimate", logText(record.default_ray_log),
+        "default_ray_log", record.default_ray_log),
+      resultRow("Terms evaluated", record.terms, "terms", record.terms),
+      resultRow("Tolerance met", record.tolerance_met ? "Yes" : "No", "tolerance_met",
+        record.tolerance_met),
+      resultRow("Package status", record.status, "status", record.status)
+    );
+    document.getElementById("r-call").textContent =
+      "quadTail::quad_tail(" + wanted + ", c(2.9, 3), df = c(2, 2),\n" +
+      '                    rel_tol = 1e-8, max_terms = ' + record.max_terms +
+      'L, method = "' + record.method + '")';
+    draw(series, record);
+  }
+} else {
+  readout.textContent = "Package records are unavailable. Rebuild the presentation data to enable the controls.";
+}
+
+function scientificText(value) {
+  return Number(value).toExponential(2).replace(/\.00e/, "e");
+}
+
+function probabilityText(naturalLog) {
+  const log10 = naturalLog / Math.LN10;
+  const power = Math.floor(log10);
+  const mantissa = 10 ** (log10 - power);
+  return mantissa.toFixed(3).replace(/\.?0+$/, "") + " × 10" + superscript(power);
+}
+
+function superscript(number) {
+  const digits = { "-": "⁻", 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴",
+    5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹" };
+  return [...String(number)].map((digit) => digits[digit]).join("");
+}
+
+function logText(value) {
+  if (value === "-Inf") return "−∞";
+  if (value === "Inf") return "∞";
+  if (!Number.isFinite(value)) return "Unavailable";
+  return value.toFixed(12);
+}
+
+function tableRow(cells, header = false) {
+  const tr = document.createElement("tr");
+  for (const [i, cell] of cells.entries()) {
+    const td = document.createElement(header && i === 0 ? "th" : "td");
+    if (td.tagName === "TH") td.scope = "row";
+    td.textContent = cell;
+    tr.append(td);
+  }
+  return tr;
+}
+
+function resultRow(label, value, field, raw) {
+  const tr = tableRow([label, value], true);
+  tr.lastElementChild.dataset.field = field;
+  tr.lastElementChild.dataset.value = String(raw);
+  tr.lastElementChild.title = String(raw);
+  return tr;
+}
+
+function draw(series, selected) {
+  const group = document.getElementById("chart-series");
+  const svg = document.getElementById("chart");
+  group.replaceChildren();
+  const NS = "http://www.w3.org/2000/svg";
+  const left = 62;
+  const right = 798;
+  const top = 34;
+  const bottom = 278;
+  const blue = "#006699";
+  const ink = "#2a2a2a";
+  const gray = "#737373";
+  const axisTop = 0;
+  const raw = series.flatMap((row) => [row.log_reference, row.log_lower, row.farebrother_log]);
+  const floor = Math.min(...raw.filter(Number.isFinite)) / Math.LN10;
+  const axisBottom = 100 * Math.floor(floor / 100);
+  const logMin = Math.log(series[0].q);
+  const logMax = Math.log(series[series.length - 1].q);
+  const x = (q) => left + (Math.log(q) - logMin) / (logMax - logMin) * (right - left);
+  const y = (p) => top + (axisTop - p / Math.LN10) / (axisTop - axisBottom) * (bottom - top);
+
+  for (let tick = axisBottom; tick <= axisTop; tick += 100) {
+    add("line", { x1: left, y1: y(tick * Math.LN10), x2: right, y2: y(tick * Math.LN10), stroke: "#e5e5e5" });
+    add("text", { x: left - 10, y: y(tick * Math.LN10) + 4, "text-anchor": "end" }, tick);
+  }
+  add("text", { x: left, y: 23 }, "Log₁₀ upper-tail probability");
+  const thresholdTicks = [15, 60, 240, 900, 3000, 6000].filter((q) => q <= series.at(-1).q);
+  for (const tick of thresholdTicks) {
+    const edge = tick === series.at(-1).q;
+    add("text", { x: x(tick), y: bottom + 22, "text-anchor": edge ? "end" : "middle" }, tick);
+  }
+  add("text", { x: (left + right) / 2, y: bottom + 46, "text-anchor": "middle" },
+    "Threshold q (log scale)");
+
+  const exact = series.map((row) => x(row.q) + "," + y(row.log_reference)).join(" ");
+  add("polyline", { points: exact, fill: "none", stroke: ink, "stroke-width": 1.65 });
+  for (const row of series) {
+    if (Number.isFinite(row.farebrother_log)) {
+      add("circle", { cx: x(row.q), cy: y(row.farebrother_log), r: 3,
+        stroke: gray, fill: "white", "stroke-width": 1.25 });
+    }
+    if (Number.isFinite(row.log_lower)) {
+      add("circle", { cx: x(row.q), cy: y(row.log_lower), r: 2.8, fill: blue });
+    }
+  }
+  const cx = x(selected.q);
+  add("line", { x1: cx, x2: cx, y1: top, y2: bottom, stroke: "#aaa", "stroke-dasharray": "4 4" });
+  if (Number.isFinite(selected.log_lower) && Number.isFinite(selected.log_upper)) {
+    const low = y(selected.log_lower);
+    const high = y(selected.log_upper);
+    add("line", { x1: cx, x2: cx, y1: low, y2: high, stroke: blue, "stroke-width": 2.25 });
+    add("circle", { cx, cy: low, r: 5.2, fill: blue, stroke: "white", "stroke-width": 1.2 });
+    if (low - high > 5) {
+      add("line", { x1: cx - 5, x2: cx + 5, y1: high, y2: high, stroke: blue, "stroke-width": 2.25 });
+    }
+    const labelOnLeft = cx > left + 90;
+    add("text", { x: cx + (labelOnLeft ? -10 : 10), y: Math.min(low + 20, bottom - 6),
+      "text-anchor": labelOnLeft ? "end" : "start", "font-weight": "600" },
+      "q = " + selected.q);
+  }
+  svg.dataset.selectedThreshold = String(selected.q);
+
+  function add(tag, attributes, label) {
+    const mark = document.createElementNS(NS, tag);
+    for (const [key, value] of Object.entries(attributes)) mark.setAttribute(key, value);
+    if (label !== undefined) mark.textContent = label;
+    group.append(mark);
+  }
+}
