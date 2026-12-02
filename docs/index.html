@@ -14,9 +14,9 @@
 <nav class="topbar" aria-label="Sections">
   <div>
     <a href="#top" class="name">QuadTail</a>
-    <a href="#tail-plot">Tail estimates</a>
-    <a href="#truncation">Omitted terms</a>
-    <a href="#reproduce">R call</a>
+    <a href="#tail-plot">Chart</a>
+    <a href="#truncation">Method</a>
+    <a href="#reproduce">Reproduce</a>
   </div>
 </nav>
 <main>
@@ -110,8 +110,8 @@
   <h2 id="limitations">Limitations</h2>
   <p>The truncation interval covers omitted terms in exact arithmetic. The <code>exact</code> status describes evaluation without a truncated series. For mixtures like this one, <code>log_guard_lower</code> and <code>log_guard_upper</code> provide a floating-point diagnostic. The decision example leaves mixture rows undecided when only this diagnostic is available. The repository README describes an optional Arb verifier for supported inputs. The package covers independent, central chi-square variables with positive weights.</p>
 
-  <h2 id="reproduce">Run the selected example in R</h2>
-  <p>Run this call in R with QuadTail installed. The arguments follow the selected threshold, stopping rule, and term budget.</p>
+  <h2 id="reproduce">Reproduce</h2>
+  <p>With QuadTail installed, this R call returns the selected record. Its arguments follow the threshold, stopping rule and term cap chosen above.</p>
   <pre><code id="r-call">quadTail::quad_tail(600, c(2.9, 3), df = c(2, 2),
                     rel_tol = 1e-8, max_terms = 5000L, method = "joint")</code></pre>
   <p>From a local checkout, rebuild the validation and page data with <code>make all</code>. Compare the exported records with fresh package evaluations using <code>Rscript --vanilla validation/build_presentation.R --verify</code> with QuadTail on the R library path.</p>

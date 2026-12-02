@@ -28,7 +28,13 @@ if (rows.length > 0) {
     ["native gx2", full.default_ray_log], ["BACH", full.bach_log]
   ].filter(([, estimate]) => Number.isFinite(estimate)).map(([name, estimate]) =>
     name + " " + scientificText(Math.abs(Math.expm1(estimate - full.log_reference))).replace("e-", "e−"));
-  const accuracy = "A small term cap can leave a large bound on the omitted terms.";
+  const capped = spotlight.find((row) => !row.tolerance_met);
+  const accuracy = "The joint stopping rule reaches a relative truncation bound of " +
+    probabilityText(full.log_relative_bound) + " after " + full.terms + " terms." +
+    (capped ? " Stopped at " + capped.terms + " terms, the bound is " +
+      (capped.log_relative_bound >= 0 ? Math.exp(capped.log_relative_bound).toPrecision(3)
+        : probabilityText(capped.log_relative_bound)) +
+      " and the record is marked as term-limited." : "");
   document.getElementById("intro-accuracy").textContent = comparisons.length
     ? accuracy + " Relative errors against the closed form were " + comparisons.join(" and ") + "."
     : accuracy;

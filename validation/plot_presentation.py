@@ -44,31 +44,31 @@ def render(rows, path, height):
             if error < target:
                 matched.append(name)
     title = (
-        f"QuadTail, native gx2 and BACH are within {target_text} relative error at q = 600."
+        f"At q = 600, a 1e-12 absolute target leaves the tail estimate {gap:.0f} orders too high."
         if len(matched) == len(methods)
         else f"At q = 600, the closed-form upper tail is {math.exp(float(row['log_reference'])):.3g}."
     )
     fig, ax = new_figure(
         title,
         r"Upper-tail probability $P(Q > q)$ for $Q = 2.9 \chi^2_2 + 3 \chi^2_2$ with independent terms.",
-        height_px=height, title_chars=43, subtitle_chars=100,
+        height_px=height, title_chars=47, subtitle_chars=100,
     )
     for text in fig.texts[:2]:
         text.set_fontsize(17)
     box = ax.get_position()
-    ax.set_position((box.x0, box.y0 + 0.05, box.width, box.height - 0.05))
+    ax.set_position((box.x0, box.y0 + 0.085, box.width, box.height - 0.085))
     style_axes(ax, grid_axis="y")
     ax.set(xlim=(0, 930), ylim=(-65, 1),
            xticks=(0, 150, 300, 450, 600, 750, 900),
            yticks=(-60, -45, -30, -15, 0))
-    ax.set_xlabel(r"Threshold $q$", fontsize=11, color=COLORS["dek"], family=SANS)
-    ax.set_ylabel(r"$\log_{10}$ upper-tail probability", fontsize=11, color=COLORS["dek"],
+    ax.set_xlabel(r"Threshold $q$", fontsize=12, color=COLORS["dek"], family=SANS)
+    ax.set_ylabel(r"$\log_{10}$ upper-tail probability", fontsize=12, color=COLORS["dek"],
                   family=SANS)
-    ax.tick_params(labelsize=10.5)
+    ax.tick_params(labelsize=11.5, colors=COLORS["dek"])
     curve = [i / 4 for i in range(3601)]
-    ax.plot(curve, [reference_log10(q) for q in curve], color=COLORS["ink"], lw=1.4)
-    ax.plot(thresholds, package, "o", color=COLORS["main"], markersize=3)
-    ax.plot(thresholds, farebrother, "o", markersize=3.25, markerfacecolor="white",
+    ax.plot(curve, [reference_log10(q) for q in curve], color=COLORS["ink"], lw=1.8)
+    ax.plot(thresholds, package, "o", color=COLORS["main"], markersize=3.6)
+    ax.plot(thresholds, farebrother, "o", markersize=3.8, markerfacecolor="white",
             color=COLORS["muted"])
 
     x = thresholds[selected]
@@ -79,12 +79,12 @@ def render(rows, path, height):
             ax.scatter([x], [float(row[col]) / math.log(10)], color=COLORS["main"], s=17,
                        zorder=4)
     ax.annotate(f"{', '.join(matched) or 'Closed form'}  {low:.2f}\n"
-                f"QuadTail relative truncation target {target_text}", (x, low),
+                f"within {target_text} relative error of the closed form", (x, low),
                 xytext=(-8, -8), textcoords="offset points", ha="right", va="top",
-                fontsize=11, color=COLORS["main"], family=SANS)
+                fontsize=11.5, color=COLORS["main"], family=SANS)
     ax.annotate(f"Farebrother  {high:.2f}\nAbsolute target 1e-12", (x, high),
                 xytext=(0, 8), textcoords="offset points", ha="center",
-                fontsize=11, color=COLORS["dek"], family=SANS)
+                fontsize=11.5, color=COLORS["dek"], family=SANS)
     ax.annotate(f"{gap:.2f} orders apart", (x, (low + high) / 2),
                 xytext=(8, 0), textcoords="offset points", va="center",
                 fontsize=10.5, color=COLORS["dek"], family=SANS)
@@ -98,6 +98,7 @@ def render(rows, path, height):
         source=SOURCE,
         credit="ByronLi0207/quadTail",
         path=path,
+        footer_size=10,
     )
 
 

@@ -18,9 +18,8 @@
 }
 .bound-summary p {
   margin: 0;
-  color: var(--data);
-  font-size: 15px;
-  font-weight: 600;
+  color: var(--muted);
+  font-size: 14px;
 }
 .run-details summary {
   color: var(--link);

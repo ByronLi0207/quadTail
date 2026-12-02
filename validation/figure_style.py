@@ -28,7 +28,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib import font_manager
 
-# Colours sampled from the reference charts (see ../shots).
+# Chart typography and data colours.
 COLORS = {
     "ink": "#2a2a2a",       # headline and labels
     "dek": "#565656",       # description line
@@ -75,11 +75,9 @@ def new_figure(title, subtitle, width_px=1600, height_px=1200, dpi=200, title_ch
     fig = plt.figure(figsize=(width_px / dpi, height_px / dpi), dpi=dpi, facecolor="white")
     u = width_px / 1600.0  # scale unit
     left, right = 0.07, 0.93
-    # rules at top and bottom, as in the reference charts
-    fig.add_artist(plt.Line2D([left, right], [0.955, 0.955], color=COLORS["ink"], lw=0.8 * u))
     title_lines = textwrap.wrap(title, title_chars)[:3]
     sub_lines = textwrap.wrap(subtitle, subtitle_chars)[:2]
-    y = 0.925
+    y = 0.945
     t_size, s_size = 15.5 * u, 11.0 * u
     line_h = lambda pt: pt * 1.28 / 72 * dpi / height_px
     for ln in title_lines:
@@ -110,7 +108,7 @@ def style_axes(ax, u=1.0, grid_axis="x"):
     ax.set_facecolor("white")
 
 
-def finish(fig, note, source, credit, path):
+def finish(fig, note, source, credit, path, *, footer_size=8.6):
     """Add the note/source block and the credit line, then save."""
     L = fig._layout
     u = L["u"]
@@ -122,13 +120,17 @@ def finish(fig, note, source, credit, path):
     if overflow > 0:
         pos = ax.get_position()
         ax.set_position([pos.x0 + overflow, pos.y0, pos.width - overflow, pos.height])
-    y = 0.118
+    size = footer_size * u
+    footer_color = COLORS["dek"] if footer_size > 8.6 else COLORS["muted"]
+    step = max(0.026, 1.15 * size / (72 * fig.get_figheight()))
+    credit_size = max(8.8 * u, size)
+    credit_y = 0.035 + 1.25 * credit_size / (72 * fig.get_figheight())
+    y = max(0.118, credit_y + 2 * step)
     if note:
-        fig.text(L["left"], y, "Note: " + note, fontsize=8.6 * u, color=COLORS["muted"], family=SANS, va="top")
-        y -= 0.026
-    fig.text(L["left"], y, "Source: " + source, fontsize=8.6 * u, color=COLORS["muted"], family=SANS, va="top")
-    fig.text(L["left"], 0.052, credit, fontsize=8.8 * u, fontweight="bold", color=COLORS["ink"], family=SANS, va="top")
-    fig.add_artist(plt.Line2D([L["left"], L["right"]], [0.022, 0.022], color=COLORS["ink"], lw=0.8 * u))
+        fig.text(L["left"], y, "Note: " + note, fontsize=size, color=footer_color, family=SANS, va="top")
+        y -= step
+    fig.text(L["left"], y, "Source: " + source, fontsize=size, color=footer_color, family=SANS, va="top")
+    fig.text(L["left"], credit_y, credit, fontsize=credit_size, fontweight="bold", color=COLORS["ink"], family=SANS, va="top")
     fig.savefig(path, dpi=fig.dpi, facecolor="white")
     plt.close(fig)
 
