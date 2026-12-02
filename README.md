@@ -161,9 +161,10 @@ for the isolation regression and `make test-browser` for the offline
 interface checks with local Chrome. The [R check workflow](.github/workflows/r-check.yml)
 covers the 4.1 series and current release.
 
-A rebuild rewrites the timing columns (`elapsed_ms`, timed call counts, and the
-ratios and figures derived from them) with values from the current machine. On
-the pinned toolchain every accuracy column is reproduced exactly.
+A rebuild rewrites the timing and profiling columns (every `*_ms` and `*_sec`
+column, timed call counts, CPU shares, and the ratios and figures derived from
+them) with values from the current machine. On the pinned toolchain every
+accuracy column is reproduced exactly.
 
 ## Scope and prior work
 
