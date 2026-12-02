@@ -8,6 +8,13 @@ RSCRIPT ?= Rscript
 PACKAGE_FILES := DESCRIPTION NAMESPACE LICENSE R inst man tests
 CHECK_FLAGS ?= --no-manual
 
+# Use a UTF-8 locale even when the calling shell is in the C locale, so the
+# package installs and the validation runs from paths with non-ASCII characters.
+UTF8_LOCALE := $(shell locale -a 2>/dev/null | grep -i -m1 -E '^en_US\.utf-?8$$' || locale -a 2>/dev/null | grep -i -m1 -E '^C\.utf-?8$$')
+ifneq ($(UTF8_LOCALE),)
+export LC_ALL := $(UTF8_LOCALE)
+endif
+
 .DEFAULT_GOAL := all
 .PHONY: all install test check
 

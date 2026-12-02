@@ -137,6 +137,10 @@ builds can run while a browser profile is active in `.work/`. With
 pdfLaTeX on the path, run
 `make CHECK_FLAGS= check` to include manual generation.
 
+A rebuild rewrites the timing columns (`elapsed_ms`, timed call counts, and the
+ratios and figures derived from them) with values from the current machine. On
+the pinned toolchain every accuracy column is reproduced exactly.
+
 ## Scope and prior work
 
 The interval bounds omitted positive mixture terms in exact arithmetic.

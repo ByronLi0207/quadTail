@@ -1,5 +1,8 @@
 # quadTail 0.1.2
 
+- Document that a rebuild rewrites machine-dependent timing columns while
+  accuracy columns are reproduced exactly, and build under a UTF-8 locale so
+  the package installs from non-ASCII paths in a C-locale shell.
 - Separate truncation status from a log-scale precision reserve and certify
   guarded intervals for exact support and the single exponential law.
 - Guard near-cutoff decisions and accept a log cutoff below probability
