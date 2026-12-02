@@ -22,7 +22,9 @@ quad_tail(q, weights, df = 1, rel_tol = 1e-8, max_terms = 5000L,
   \code{"mass"}. \code{"mass"} bounds the omitted mixture mass, using
   its beta-function expression for one active scale and an exponential
   count bound otherwise. \code{"ratio"} takes the minimum of the mass
-  bound and a geometric bound from adjacent tail terms, when available.}
+  bound and a geometric bound from adjacent tail terms, when available.
+  The latter uses up to four terms from integration by parts of the gamma
+  survival integral.}
 }
 \description{
   Evaluate \eqn{P(Q > q)} for a positive weighted sum of independent
@@ -43,7 +45,13 @@ quad_tail(q, weights, df = 1, rel_tol = 1e-8, max_terms = 5000L,
   returns the interval at the final budget. \code{"exact"} indicates
   that no series truncation was required, as for equal weights or
   thresholds outside the positive finite support. \code{"numeric_limit"}
-  marks an unrepresentable scaling or a failure to evaluate a log term.
+  marks a scaling outside the supported numerical domain or a failure to
+  evaluate a log term. For a positive finite threshold the normalized
+  threshold \eqn{q/(2\min_i w_i)} must be a normal double below
+  \eqn{2^{26}} on binary64. Component half-degrees of freedom and ratios
+  of the smallest weight to other weights also have to be normal, and the
+  total shape must be finite. These guards limit precision loss from
+  subnormal scaling and coarse input spacing before evaluating the mixture.
   When no terms are usable, it returns the trivial probability interval
   \eqn{[0,1]}. Finite thresholds at or below zero give probability one,
   as does \code{-Inf}. The threshold \code{Inf} gives probability zero.
@@ -85,6 +93,9 @@ quad_tail(c(15, 600, 6000), w, df = 2)
 
 # Stop with a usable but wide interval if the budget is small.
 quad_tail(600, w, df = 2, max_terms = 4)
+
+# Beyond the normalization range the status reports a numeric limit.
+quad_tail(c(1, 2^26), weights = 0.5, df = 2)
 
 # Compare two stopping rules in the same mixture.
 quad_tail(600, w, df = 2, method = "mass")$terms

@@ -94,12 +94,24 @@ below_range <- quad_tail(tiny, 1e308, df = 1e-20)
 stopifnot(below_range$status == "numeric_limit", !below_range$tolerance_met,
           below_range$log_lower == -Inf, below_range$log_upper == 0)
 
-# The fixed tractable spread has a threshold range where joint stopping wins.
-q <- c(5990, 6010)
-w <- c(1.5, 2, 3)
-df <- c(20, 60, 140)
-joint <- quad_tail(q, w, df, max_terms = 1286)
-mass <- quad_tail(q, w, df, max_terms = 1286, method = "mass")
-ratio <- quad_tail(q, w, df, max_terms = 1286, method = "ratio")
-stopifnot(all(joint$tolerance_met), all(mass$status == "term_limit"),
-          identical(mass, ratio))
+# Extreme normalization can move the input by a substantial fraction of a
+# gamma standard deviation, or lose most digits in a subnormal argument.
+limit_cases <- list(
+    list(q = 5 * 2^123 + 2^75, weights = 1.25, df = 2^125 + 3 * 2^73),
+    list(q = 2^-1074, weights = 0.75, df = 0.001),
+    list(q = 3 * 2^-53, weights = c(1, 1.1) * 2^1022, df = 0.001)
+)
+for (case in limit_cases) {
+    ans <- do.call(quad_tail, case)
+    stopifnot(identical(ans$status, "numeric_limit"), !ans$tolerance_met,
+              ans$log_lower == -Inf, ans$log_upper == 0, ans$terms == 0)
+}
+
+# Only the unsupported rows of a vector are flagged.
+upper <- 2^26
+edge <- quad_tail(c(0, 0.25, upper - 2^-27, upper, Inf), 0.5, df = 2)
+stopifnot(identical(edge$status, c("exact", "exact", "exact", "numeric_limit", "exact")),
+          edge$log_lower[3] == -(upper - 2^-27))
+
+small_shape <- quad_tail(c(0, 1, Inf), 1, df = 3 * tiny)
+stopifnot(identical(small_shape$status, c("exact", "numeric_limit", "exact")))

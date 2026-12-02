@@ -17,12 +17,14 @@ if [ -z "${QUADTAIL_BACH:-}" ] && [ -x "$work/bach/bach" ]; then
 fi
 
 Rscript --vanilla validation/get_data.R
+Rscript --vanilla validation/check_decisions.R
 "$python" validation/check_references.py
 "$python" validation/make_references.py
 Rscript --vanilla validation/benchmark.R
 "$python" validation/compare_external.py
-Rscript --vanilla validation/assemble.R
 "$python" validation/check_endpoints.py
+Rscript --vanilla validation/assemble.R
+Rscript --vanilla validation/match_accuracy.R
 Rscript --vanilla validation/ridge_analysis.R
 Rscript --vanilla validation/profile_tilts.R
 Rscript --vanilla validation/plot_performance.R

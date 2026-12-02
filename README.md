@@ -2,9 +2,9 @@
 
 ![Upper-tail estimates for two weighted chi-square variables against a closed-form reference](docs/hero.png)
 
-<sub>Closed-form reference and measured package output. [Pointwise data](validation/demo_parity.csv) · [Offline interactive demo](docs/index.html)</sub>
+<sub>Closed-form reference and measured package output. [Pointwise data](validation/demo_parity.csv) · [Offline interactive demo](docs/index.html) · [R source](R/quad_tail.R)</sub>
 
-quadTail computes log right-tail intervals for positive weighted central chi-square sums and reports whether series truncation meets a relative error target. In the example above, the closed-form probability is 1.08 × 10<sup>−42</sup>, where Farebrother in the comparison returns 1.89 × 10<sup>−15</sup>, and the joint bound reaches the requested truncation tolerance in 22 terms. Pass a threshold, weights and degrees of freedom to `quad_tail()` and read the two log endpoints together with the stopping status.
+quadTail computes log right-tail intervals for positive weighted central chi-square sums and reports whether series truncation meets a relative error target. Here the closed-form probability is 1.08 × 10<sup>−42</sup>, and the joint rule meets a relative truncation target of 10<sup>−8</sup> in 22 terms, while Farebrother returns 1.89 × 10<sup>−15</sup> at a requested absolute accuracy of 10<sup>−12</sup>. Pass a threshold, weights and degrees of freedom to `quad_tail()` and read the two log endpoints together with the stopping status.
 
 ## Installation and use
 
@@ -26,7 +26,10 @@ Use `?quad_tail` for arguments and return values. Use the log endpoints
 directly when the probability underflows. `status` reports `converged`,
 `term_limit`, `exact` or `numeric_limit`. For `exact`, the series was
 unnecessary, for example with equal weights. `tolerance_met` covers series
-truncation and the endpoints are evaluated in double precision.
+truncation and the endpoints are evaluated in double precision. Positive
+finite thresholds with a normalized value below the normal double range or
+at least $2^{26}$ return `numeric_limit` and the trivial probability
+interval if no terms were evaluated.
 
 ## Method
 
@@ -48,23 +51,28 @@ $$
 The exact-arithmetic interval is $[L_n,\min(1,L_n+B_n)]$. The bound
 $B_n/L_n$ controls the relative truncation error and determines when
 each threshold stops. The mass and adjacent-term rules use the same
-coefficients and survival evaluator. The [technical note](paper/truncation.md)
-derives all three rules, explains the optimizer, and gives a continuous
-range where joint stopping uses fewer terms than the alternatives.
+coefficients and survival evaluator. The adjacent-term rule uses up to
+four terms from integration by parts of the gamma integral and may
+evaluate the first omitted term at a checkpoint. The [technical note](paper/truncation.md)
+derives all three rules, explains the optimizer, and proves examples
+where either the joint rule or the tighter ratio rule wins.
 
 ## Validation
 
-The joint rule met the relative truncation target at 64 of 76 reference
-points. The grid goes below 10<sup>−650</sup> and includes wide spectra
+The joint, mass and ratio rules met the relative truncation target at 65,
+64 and 67 of 77 reference points, respectively. The grid goes below
+10<sup>−650</sup> and includes wide spectra
 that exhaust the term budget. The pointwise data report raw endpoint
 comparisons and comparisons with a stated floating-point slack. The
 [high-precision endpoint audit](validation/endpoint_precision.csv) uses
 the 35-digit log references without rounding them to binary64.
 
 At the threshold in the main figure, joint, mass and ratio stopping
-include 22, 34 and 18 terms, respectively. In the high-shape case used
-for the continuous comparison, the corresponding counts at the central
-threshold are 1,196, 1,486 and 1,486. The [performance figure](validation/performance.png)
+include 22, 34 and 18 terms, respectively. At the high-shape stress point,
+a cap of 1,168 terms is enough for the tightened ratio rule, while the joint
+rule needs a larger budget. With a different three-scale spectrum, joint
+stopping meets the target at 2,651 terms, while both alternatives exceed
+that budget. The [exact comparisons](validation/range_proof.csv) certify both term budgets. The [performance figure](validation/performance.png)
 and [paired benchmark](validation/paired_work.csv) show how the elapsed
 cost changes across spectra and thresholds.
 
@@ -74,6 +82,12 @@ higher-precision independent references, CompQuadForm Farebrother and Davies,
 mgcv Davies, gx2 Ruben and log-Ray, and BACH. The benchmark records each
 implementation's settings and errors so the truncation target can be read
 alongside the absolute tolerances and ray budgets of the comparison routines.
+At the plotted threshold, native gx2 log-Ray and BACH both have measured
+relative error below 10<sup>−8</sup>. The Farebrother gap is small on its
+requested absolute scale. The [matched-accuracy timing table](validation/matched_accuracy_timing.csv)
+pairs timings only where both methods meet the independent relative target.
+[Ray variability](validation/ray_variability.csv) gives the separate
+fixed-budget results across independent draws.
 
 ### Fixed-design ridge score test
 
@@ -81,8 +95,9 @@ The [Longley example](inst/examples/longley-ridge.R) centers the public predicto
 and uses the eigenweights of a ridge smoother under independent Gaussian errors
 with known variance. At a stress cutoff of
 10<sup>−36</sup>, the four-term interval straddles the cutoff and the
-tightened interval lies entirely below it. CompQuadForm Farebrother's
-point estimate is above the cutoff at these settings. The
+tightened interval lies entirely below it. For the external methods, a zero,
+an unreliable exit or a value near an absolute accuracy limit is left
+undecided. The interval decision uses the convention $p\le\alpha$. The
 [decision cases](validation/ridge_decisions.csv) record both endpoints
 and the comparator statuses. At the ordinary 5% level, the
 [null simulation](validation/ridge_calibration.csv) rejected in 10,062
@@ -99,7 +114,9 @@ toolchain for the external baselines, and the [comparison setup](validation/setu
 It keeps libraries, downloads and package check outputs in `.work/`. The
 [validation protocol](validation/README.md) lists the version pins, reference
 methods and timing policies. `make check` runs the source-package check with
-no validation-tool downloads. With pdfLaTeX on the path, run
+no validation-tool downloads. It stages only the package source files so
+builds can run while a browser profile is active in `.work/`. With
+pdfLaTeX on the path, run
 `make CHECK_FLAGS= check` to include manual generation.
 
 ## Scope and prior work

@@ -20,9 +20,10 @@ from make_references import write_csv
 HERE = Path(__file__).resolve().parent
 BACH_COMMIT = "13f3643008d5f3ac3f3f570eba408d2db9e7469c"
 RAYS = 4096
-SEED = 58013
+SEED_BASE = 58013
+SEEDS_PER_POINT = 8
 BACH_TIMEOUT = 5
-AUTO_RAY_TIMEOUT = 45
+AUTO_RAY_TIMEOUT = 8
 
 
 def array_scalar(value):
@@ -36,7 +37,8 @@ def base_row(point, method):
         "log_relative_bound": None, "terms": None, "tolerance_met": None,
         "status": "not_run", "elapsed_ms": None, "timed_calls": None,
         "raw_value": None, "raw_encoding": None, "fault": None, "reported_error": None,
-        "integration_terms": None, "diagnostics": "", "settings": "",
+        "integration_terms": None, "requested_abs_tol": None,
+        "diagnostics": "", "settings": "",
     }
 
 
@@ -60,7 +62,7 @@ def alarm(_signum, _frame):
     raise TimeoutError
 
 
-def run_gx2(point, method, weights, df):
+def run_gx2(point, method, weights, df, seed=None):
     row = base_row(point, method)
     ruben = method == "gx2_ruben"
     if not ruben and any(d != int(d) for d in df):
@@ -68,30 +70,34 @@ def run_gx2(point, method, weights, df):
         return row
     dim = int(sum(df))
     auto = method == "gx2_log_ray_auto"
-    force_mc = not auto and 2 < dim <= 4
+    force_mc = seed is not None and dim <= 4
     qt = float(point["q"])
     if ruben:
         row["settings"] = "method=ruben; n_ruben=1000; internal absolute mass tolerance"
-    else:
-        strategy = "sampled" if force_mc or dim > 4 else "deterministic"
+    elif auto:
         row["settings"] = (
-            f"method=ray; precision=log; strategy={strategy}; force_mc={force_mc}; "
-            f"n_rays={RAYS}; seed={SEED}; default quadrature tolerances"
+            "method=ray; precision=log; strategy=native deterministic; "
+            f"default quadrature tolerances; time cap={AUTO_RAY_TIMEOUT}s"
         )
-    if auto:
-        row["settings"] += f"; time cap={AUTO_RAY_TIMEOUT}s"
+    else:
+        row["settings"] = (
+            f"method=ray; precision=log; strategy=sampled; force_mc={force_mc}; "
+            f"n_rays={RAYS}"
+        )
 
     def call():
         params = (qt, weights, df, [0] * len(weights), 0, 0)
         if ruben:
             return gx2.cdf(*params, side="upper", method="ruben",
                            full_output=True, n_ruben=1000)
-        return gx2.cdf(
-            *params, side="upper", method="ray", full_output=True, precision="log",
-            n_rays=RAYS, rng=np.random.default_rng(SEED), force_mc=force_mc
-        )
+        if auto:
+            return gx2.cdf(*params, side="upper", method="ray", full_output=True,
+                           precision="log")
+        return gx2.cdf(*params, side="upper", method="ray", full_output=True,
+                       precision="log", n_rays=RAYS,
+                       rng=np.random.default_rng(seed), force_mc=force_mc)
 
-    attempts = 1 if auto else 3
+    attempts = 3 if ruben else 1
     timing = []
     value = error = None
     with warnings.catch_warnings(record=True) as captured:
@@ -120,6 +126,37 @@ def run_gx2(point, method, weights, df):
     notes = list(dict.fromkeys(str(w.message).replace("\n", " ") for w in captured))
     row["diagnostics"] = " | ".join(filter(None, [row["diagnostics"], *notes]))
     return row
+
+
+def point_seeds(point, point_index):
+    start = SEED_BASE + (point_index + 1) * SEEDS_PER_POINT
+    seeds = list(range(start, start + SEEDS_PER_POINT))
+    if point["case"] == "near_equal_df2" and point["q"] == "600":
+        # Preserve the pilot's scalar seed at this point for direct comparison.
+        seeds[0] = SEED_BASE
+    return seeds
+
+
+def sampled_ray(point, weights, df, seeds):
+    method = "gx2_log_ray"
+    if any(d != int(d) for d in df):
+        row = base_row(point, method)
+        row["status"] = "unsupported_fractional_df"
+        return row, []
+    trials = [run_gx2(point, method, weights, df, seed) for seed in seeds]
+    # Fix the representative estimate before seeing the accuracy. The timed
+    # median uses all independent draws and the replicate table preserves them.
+    row = trials[0].copy()
+    row["elapsed_ms"] = statistics.median(t["elapsed_ms"] for t in trials)
+    row["timed_calls"] = len(trials)
+    row["settings"] += f"; representative seed={seeds[0]}; seeds={len(seeds)}"
+    fields = ("point_id", "log_estimate", "status", "elapsed_ms", "raw_value",
+              "raw_encoding", "reported_error", "diagnostics")
+    evidence = [
+        {**{key: trial[key] for key in fields}, "seed": seed, "n_rays": RAYS}
+        for trial, seed in zip(trials, seeds, strict=True)
+    ]
+    return row, evidence
 
 
 def run_bach(point, executable, work, weights, df):
@@ -172,18 +209,24 @@ def main():
         raise FileNotFoundError("QUADTAIL_BACH does not name an executable")
     with (HERE / "cases.csv").open(newline="") as f:
         points = list(csv.DictReader(f))
-    rows = []
+    rows, ray_trials = [], []
     with tempfile.TemporaryDirectory(prefix="bach-") as name:
         work = Path(name)
-        for point in points:
+        for i, point in enumerate(points):
             weights = list(map(float, point["weights"].split("|")))
             df = list(map(float, point["df"].split("|")))
             rows.append(run_gx2(point, "gx2_ruben", weights, df))
-            rows.append(run_gx2(point, "gx2_log_ray", weights, df))
-            if point["case"] == "near_equal_df2" and point["q"] in {"600", "4500"}:
+            ray, trials = sampled_ray(point, weights, df, point_seeds(point, i))
+            rows.append(ray)
+            ray_trials.extend(trials)
+            # The upstream ray method is deterministic through dimension four;
+            # above that range the fixed-budget sampled row is the native route.
+            if sum(df) <= 4:
                 rows.append(run_gx2(point, "gx2_log_ray_auto", weights, df))
             rows.append(run_bach(point, executable, work, weights, df))
+    assert len({trial["seed"] for trial in ray_trials}) == len(ray_trials)
     write_csv(HERE / "external_results.csv", rows)
+    write_csv(HERE / "ray_replicates_raw.csv", ray_trials)
     versions = [f"Python={platform.python_version()}"]
     versions += [f"{pkg}={version(pkg)}" for pkg in ("gx2", "mpmath", "numpy", "scipy")]
     versions.append(f"BACH={BACH_COMMIT if executable is not None else 'unavailable'}")

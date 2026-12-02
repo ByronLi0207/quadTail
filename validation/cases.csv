@@ -74,4 +74,5 @@ three_exponentials/3,three_exponentials,deep_multiscale,9000,1|2|3,2|2|2,4096,1e
 high_shape/1,high_shape,deep_multiscale,2500,1.5|2|3,20|60|140,4096,1e-8
 high_shape/2,high_shape,deep_multiscale,6000,1.5|2|3,20|60|140,4096,1e-8
 high_shape/3,high_shape,deep_multiscale,9000,1.5|2|3,20|60|140,4096,1e-8
+three_scales_joint/1,three_scales_joint,deep_multiscale,6000,1|2|4,2|2|2,4096,1e-8
 ridge_observed/1,ridge_observed,ridge,183.81304057307165,0.99991817370156522|0.99967959290694219|0.99815159819914268|0.97538654363937027|0.87137684707446139|0.5,1|1|1|1|1|1,1000,1e-8

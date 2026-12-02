@@ -16,24 +16,30 @@ results <- results[order(match(results$point_id, reference$point_id),
                          match(results$method, modes)), ]
 row.names(results) <- NULL
 
-# The independent references are supplied to 35 significant digits and
-# converted to binary64 for the pointwise comparisons in this report.
-# Slack is an empirical validation threshold in natural-log units.
-slack <- 2e-11
+# Compute errors from stored logs. The arbitrary-precision endpoint check
+# gives native methods the signed lower-endpoint error and inclusion flags
+# without rounding the reference to binary64 before comparison.
+precision <- read.csv("validation/endpoint_precision.csv", stringsAsFactors = FALSE)
+keys <- function(x) paste(x$point_id, x$method)
+indices <- match(keys(results), keys(precision))
+contains_interval <- results$method %in% modes[1:3]
+stopifnot(!anyDuplicated(keys(precision)),
+          identical(!is.na(indices), contains_interval))
 results$log_error <- results$log_estimate - results$log_reference
+results$log_error[contains_interval] <- precision$log_lower_minus_reference[
+    indices[contains_interval]
+]
 results$relative_error <- abs(expm1(results$log_error))
 results$within_reference_target <- ifelse(is.na(results$relative_error), NA,
                                           results$relative_error <= results$rel_tol)
-results$endpoint_inside <- results$log_lower <= results$log_reference &
-    results$log_upper >= results$log_reference
-results$inside_with_slack <- results$log_lower <= results$log_reference + slack &
-    results$log_upper >= results$log_reference - slack
-results$log_slack <- ifelse(results$method %in% modes[1:3], slack, NA_real_)
-native <- results[results$method %in% modes[1:3], ]
+results$endpoint_inside <- as.logical(precision$inside[indices])
+results$inside_with_slack <- as.logical(precision$inside_with_log_slack[indices])
+results$log_slack <- precision$log_slack[indices]
+native <- results[contains_interval, ]
 met <- native[native$tolerance_met, ]
 stopifnot(nrow(native) == 3L * nrow(reference),
           all(native$inside_with_slack),
-          all(met$relative_error <= met$rel_tol + slack),
+          all(met$relative_error <= met$rel_tol + met$log_slack),
           all(met$log_relative_bound <= log(met$rel_tol)))
 write_numeric_csv(results, "validation/accuracy.csv")
 

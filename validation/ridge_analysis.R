@@ -1,5 +1,8 @@
 library(quadTail)
 source("validation/common.R")
+source("validation/decision_helpers.R")
+source(system.file("examples", "decision-rule.R", package = "quadTail", mustWork = TRUE),
+       local = TRUE)
 
 inputs <- read.csv("validation/ridge_inputs.csv")
 observed_q <- unique(inputs$observed_q)
@@ -39,18 +42,13 @@ write_numeric_csv(calibration, "validation/ridge_calibration.csv")
 
 # The ordinary decision uses 5%. The second cutoff is a sensitivity exercise
 # for unusually stringent multiplicity, rather than a claim about this dataset.
-native_decision <- function(result, alpha) {
-    if (result$log_upper <= log(alpha)) return("reject")
-    if (result$log_lower > log(alpha)) return("do_not_reject")
-    "undecided"
-}
 decision_alphas <- c(0.05, 1e-36)
 caps <- c(4L, 1000L)
 native_results <- lapply(caps, function(cap) {
     quad_tail(observed_q, weights, df, max_terms = cap)
 })
-stopifnot(native_decision(native_results[[1L]], 1e-36) == "undecided",
-          native_decision(native_results[[2L]], 1e-36) == "reject",
+stopifnot(interval_decision(native_results[[1L]], 1e-36) == "undecided",
+          interval_decision(native_results[[2L]], 1e-36) == "reject",
           !native_results[[1L]]$tolerance_met, native_results[[2L]]$tolerance_met)
 accuracy <- read.csv("validation/accuracy.csv")
 comparison <- accuracy[accuracy$case == "ridge_observed" &
@@ -64,23 +62,28 @@ decisions <- do.call(rbind, lapply(decision_alphas, function(alpha) {
         log_estimate = answer$log_lower, log_lower = answer$log_lower,
         log_upper = answer$log_upper, terms = answer$terms,
         tolerance_met = answer$tolerance_met, status = answer$status,
-        decision_rule = "interval", decision = native_decision(answer, alpha)
+        requested_abs_tol = NA_real_, decision_basis = "truncation_interval",
+        decision = interval_decision(answer, alpha)
     ), caps, native_results))
 
-    compare <- rbind(
-        data.frame(method = "independent_reference", log_estimate = reference,
-                   status = "precision_rerun_agrees"),
-        comparison[c("method", "log_estimate", "status")]
+    independent <- data.frame(
+        alpha = alpha, q = observed_q, method = "independent_reference", max_terms = NA_integer_,
+        log_estimate = reference, log_lower = NA_real_, log_upper = NA_real_,
+        terms = NA_integer_, tolerance_met = NA, status = "precision_rerun_agrees",
+        requested_abs_tol = NA_real_, decision_basis = "reference_comparison",
+        decision = if (reference <= log(alpha)) "reject" else "do_not_reject"
     )
+    assessment <- lapply(seq_len(nrow(comparison)),
+                         function(i) external_decision(comparison[i, ], alpha))
     external <- data.frame(
-        alpha = alpha, q = observed_q, method = compare$method, max_terms = NA_integer_,
-        log_estimate = compare$log_estimate, log_lower = NA_real_, log_upper = NA_real_,
-        terms = NA_integer_, tolerance_met = NA, status = compare$status,
-        decision_rule = "point_estimate",
-        decision = ifelse(is.na(compare$log_estimate), "unavailable",
-                          ifelse(compare$log_estimate <= log(alpha), "reject", "do_not_reject"))
+        alpha = alpha, q = observed_q, method = comparison$method, max_terms = NA_integer_,
+        log_estimate = comparison$log_estimate, log_lower = NA_real_, log_upper = NA_real_,
+        terms = NA_integer_, tolerance_met = NA, status = comparison$status,
+        requested_abs_tol = comparison$requested_abs_tol,
+        decision_basis = vapply(assessment, `[[`, "", "basis"),
+        decision = vapply(assessment, `[[`, "", "decision")
     )
-    rbind(internal, external)
+    rbind(internal, independent, external)
 }))
 write_numeric_csv(decisions, "validation/ridge_decisions.csv")
 

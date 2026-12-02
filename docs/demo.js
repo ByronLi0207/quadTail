@@ -5,9 +5,11 @@ const method = document.getElementById("method-select");
 const budget = document.getElementById("budget-select");
 const readout = document.getElementById("readout");
 const out = document.getElementById("output-record");
+const chart = document.getElementById("chart");
 const rows = typeof DEMO_ROWS === "undefined" ? [] : DEMO_ROWS;
 
 if (rows.length > 0) {
+  document.getElementById("demo-version").textContent = " · version " + DEMO_VERSION;
   const thresholds = [...new Set(rows.map((row) => row.q))].sort((a, b) => a - b);
   const start = thresholds.indexOf(600);
   threshold.max = String(thresholds.length - 1);
@@ -17,22 +19,29 @@ if (rows.length > 0) {
   document.getElementById("intro-reference").textContent = probabilityText(full.log_reference);
   if (Number.isFinite(full.farebrother_log)) {
     document.getElementById("intro-baseline").textContent =
-      ", while Farebrother returned " + probabilityText(full.farebrother_log);
+      ". Farebrother returned " + probabilityText(full.farebrother_log) +
+      " with an absolute tolerance of 1e-12";
   }
+  const limited = spotlight.find((row) => row.status === "term_limit");
+  document.getElementById("intro-budget").textContent =
+    "The joint rule met the " + scientificText(full.rel_tol) + " relative truncation target " +
+    "after including " + full.terms + " terms. With a budget of " + limited.max_terms +
+    ", the interval remains wider and the calculation reaches its cap.";
   document.getElementById("spotlight-records").replaceChildren(
-    ...spotlight.map((row) => tableRow([
-      row.max_terms,
-      logText(row.log_lower),
-      logText(row.log_upper),
-      row.terms,
-      row.tolerance_met ? "Met" : "Unmet"
-    ]))
+    ...spotlight.map((row) => spotlightRow(row))
   );
   for (const input of [threshold, method, budget]) {
     input.disabled = false;
     input.addEventListener("input", update);
   }
   update();
+  let width = chart.clientWidth;
+  new ResizeObserver(() => {
+    if (width !== chart.clientWidth) {
+      width = chart.clientWidth;
+      update();
+    }
+  }).observe(chart);
 
   function update() {
     const wanted = thresholds[Number(threshold.value)];
@@ -41,12 +50,12 @@ if (rows.length > 0) {
     const record = series.find((row) => row.q === wanted);
     document.getElementById("threshold-output").textContent = String(wanted);
     threshold.setAttribute("aria-valuetext", String(wanted));
-    const message = record.tolerance_met ? "met" : "did not meet";
-    const suffix = record.terms === 1 ? "term" : "terms";
-    readout.textContent = "At q = " + wanted + ", QuadTail " + message +
-      " the " + scientificText(record.rel_tol) +
-      " relative truncation tolerance after " + record.terms + " " + suffix +
-      " (" + record.status + ").";
+    const message = record.tolerance_met ? "meeting" : "missing";
+    const suffix = record.terms === 1 ? "included term" : "included terms";
+    readout.textContent = "At q = " + wanted + ", QuadTail returns the log interval [" +
+      logText(record.log_lower, 9) + ", " + logText(record.log_upper, 9) + "] with " +
+      record.terms + " " + suffix + ", " + message + " the " +
+      scientificText(record.rel_tol) + " truncation target.";
     out.replaceChildren(
       resultRow("Log lower endpoint", logText(record.log_lower), "log_lower", record.log_lower),
       resultRow("Log upper endpoint", logText(record.log_upper), "log_upper", record.log_upper),
@@ -62,7 +71,8 @@ if (rows.length > 0) {
         "sampled_ray_log", record.sampled_ray_log),
       resultRow("Log gx2 default ray estimate", logText(record.default_ray_log),
         "default_ray_log", record.default_ray_log),
-      resultRow("Terms evaluated", record.terms, "terms", record.terms),
+      resultRow("Log BACH estimate", logText(record.bach_log), "bach_log", record.bach_log),
+      resultRow("Included mixture terms", record.terms, "terms", record.terms),
       resultRow("Tolerance met", record.tolerance_met ? "Yes" : "No", "tolerance_met",
         record.tolerance_met),
       resultRow("Package status", record.status, "status", record.status)
@@ -94,11 +104,11 @@ function superscript(number) {
   return [...String(number)].map((digit) => digits[digit]).join("");
 }
 
-function logText(value) {
+function logText(value, digits = 12) {
   if (value === "-Inf") return "−∞";
   if (value === "Inf") return "∞";
   if (!Number.isFinite(value)) return "Unavailable";
-  return value.toFixed(12);
+  return value.toFixed(digits);
 }
 
 function tableRow(cells, header = false) {
@@ -120,15 +130,32 @@ function resultRow(label, value, field, raw) {
   return tr;
 }
 
+function spotlightRow(row) {
+  const trial = row.tolerance_met ? "Met" : "Unmet";
+  const tr = tableRow([row.max_terms, "", trial + " (" + row.terms + " terms)"], true);
+  const interval = tr.children[1];
+  for (const endpoint of ["[" + logText(row.log_lower, 9) + ",",
+    logText(row.log_upper, 9) + "]"]) {
+    const cell = document.createElement("span");
+    cell.className = "interval-endpoint";
+    cell.textContent = endpoint;
+    interval.append(cell, " ");
+  }
+  return tr;
+}
+
 function draw(series, selected) {
   const group = document.getElementById("chart-series");
-  const svg = document.getElementById("chart");
   group.replaceChildren();
   const NS = "http://www.w3.org/2000/svg";
-  const left = 62;
-  const right = 798;
-  const top = 34;
-  const bottom = 278;
+  const width = chart.clientWidth;
+  const narrow = width < 600;
+  const height = narrow ? 275 : 355;
+  chart.setAttribute("viewBox", "0 0 " + width + " " + height);
+  const left = narrow ? 41 : 62;
+  const right = width - 17;
+  const top = 33;
+  const bottom = height - 46;
   const blue = "#006699";
   const ink = "#2a2a2a";
   const gray = "#737373";
@@ -146,12 +173,12 @@ function draw(series, selected) {
     add("text", { x: left - 10, y: y(tick * Math.LN10) + 4, "text-anchor": "end" }, tick);
   }
   add("text", { x: left, y: 23 }, "Log₁₀ upper-tail probability");
-  const thresholdTicks = [15, 60, 240, 900, 3000, 6000].filter((q) => q <= series.at(-1).q);
+  const thresholdTicks = narrow ? [15, 240, 900, 6000] : [15, 60, 240, 900, 3000, 6000];
   for (const tick of thresholdTicks) {
     const edge = tick === series.at(-1).q;
     add("text", { x: x(tick), y: bottom + 22, "text-anchor": edge ? "end" : "middle" }, tick);
   }
-  add("text", { x: (left + right) / 2, y: bottom + 46, "text-anchor": "middle" },
+  add("text", { x: (left + right) / 2, y: height - 8, "text-anchor": "middle" },
     "Threshold q (log scale)");
 
   const exact = series.map((row) => x(row.q) + "," + y(row.log_reference)).join(" ");
@@ -180,7 +207,7 @@ function draw(series, selected) {
       "text-anchor": labelOnLeft ? "end" : "start", "font-weight": "600" },
       "q = " + selected.q);
   }
-  svg.dataset.selectedThreshold = String(selected.q);
+  chart.dataset.selectedThreshold = String(selected.q);
 
   function add(tag, attributes, label) {
     const mark = document.createElementNS(NS, tag);

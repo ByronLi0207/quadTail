@@ -1,0 +1,61 @@
+/* Keep the article template intact. These rules accommodate interactive data. */
+.chart {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.controls label {
+  flex-wrap: wrap;
+}
+.run-details summary {
+  color: var(--link);
+  cursor: pointer;
+}
+.run-details p {
+  margin: 12px 0;
+}
+.run-table, .spotlight {
+  width: 100%;
+}
+.run-table tbody th {
+  font-weight: 400;
+}
+.interval-endpoint {
+  display: inline-block;
+}
+.formula {
+  border-left: 2px solid var(--rule);
+  overflow-wrap: anywhere;
+  padding-left: 14px;
+}
+:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 3px;
+}
+@media (max-width: 600px) {
+  .topbar div {
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    font-size: 14px;
+  }
+  .controls {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+  input[type=range] {
+    width: min(175px, 45vw);
+  }
+  .controls output {
+    min-width: 0;
+  }
+  .run-table, .spotlight {
+    font-size: 14px;
+  }
+  .run-table th, .run-table td, .spotlight th, .spotlight td {
+    padding-right: 6px;
+  }
+  .spotlight td:nth-child(2) {
+    text-align: left;
+  }
+}

@@ -7,16 +7,13 @@ quad_tail <- function(q, weights, df = 1, rel_tol = 1e-8,
     ord <- order(weights)
     w <- weights[ord]
     shape <- rep_len(df, length(w))[ord] / 2
+    normal_shapes <- all(shape >= .Machine$double.xmin)
     groups <- cumsum(c(TRUE, w[-1L] != w[-length(w)]))
     if (anyDuplicated(groups)) {
         shape <- as.numeric(rowsum(shape, groups, reorder = FALSE))
         w <- unique(w)
     }
     r <- sum(shape)
-    if (!is.finite(r) || any(shape == 0)) {
-        stop("Half-degrees of freedom or their sum exceed the numerical range.",
-             call. = FALSE)
-    }
 
     result <- data.frame(
         q = q, log_lower = rep(-Inf, length(q)), log_upper = rep(0, length(q)),
@@ -33,11 +30,13 @@ quad_tail <- function(q, weights, df = 1, rel_tol = 1e-8,
     result$status[at_support] <- "exact"
 
     target <- which(!at_support)
-    if (!length(target)) return(result)
+    if (!length(target) || !normal_shapes || !is.finite(r)) return(result)
     b <- w[1L]
     x <- if (b <= .Machine$double.xmax / 2) q[target] / (2 * b) else
         (q[target] / b) / 2
-    usable <- is.finite(x) & x > 0
+    # Subnormals can lose most of the input digits. The upper cutoff keeps
+    # the half-ULP of the scaled threshold below 2^-27 in binary64.
+    usable <- x >= .Machine$double.xmin & x < 1 / sqrt(.Machine$double.eps)
     target <- target[usable]
     x <- x[usable]
     if (!length(target)) return(result)
@@ -56,6 +55,7 @@ quad_tail <- function(q, weights, df = 1, rel_tol = 1e-8,
 
     shape <- shape[-1L]
     small <- b / w[-1L]
+    if (any(small < .Machine$double.xmin)) return(result)
     lp <- log((w[-1L] - b) / w[-1L])
     lp[small < 0.5] <- log1p(-small[small < 0.5])
     if (any(lp >= 0) || any(!is.finite(lp))) return(result)

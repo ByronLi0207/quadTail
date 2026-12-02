@@ -31,7 +31,8 @@ reference_row <- function(point, method) {
         tolerance_met = NA, status = "not_run", elapsed_ms = NA_real_,
         timed_calls = NA_integer_, raw_value = NA_real_, raw_encoding = NA_character_,
         fault = NA_integer_, reported_error = NA_real_, integration_terms = NA_integer_,
-        diagnostics = "", settings = "", stringsAsFactors = FALSE
+        requested_abs_tol = NA_real_, diagnostics = "", settings = "",
+        stringsAsFactors = FALSE
     )
 }
 
@@ -77,6 +78,7 @@ benchmark_comparison <- function(point, method) {
         row$status <- "package_unavailable"
         return(row)
     }
+    row$requested_abs_tol <- eps
     row$settings <- switch(method,
         farebrother = sprintf("absolute eps=%g; maxit=%d; mode=1", eps, maxit),
         compquadform_davies = sprintf("absolute acc=%g; lim=%d", eps, lim),

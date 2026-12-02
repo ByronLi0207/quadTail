@@ -116,44 +116,104 @@ $$
 Indeed, $(m_i+1)c_{\boldsymbol m+\boldsymbol e_i}=
 (r_i+m_i)p_ic_{\boldsymbol m}$, and summing the left side counts a
 coefficient of total degree $k+1$ with total factor $k+1$.
-For $a\ge1$, the defining gamma integral implies
-$S_a(x)\ge x^{a-1}e^{-x}/\Gamma(a)$. The gamma recurrence then gives
-$S_{a+1}(x)/S_a(x)\le1+x/a$. Since $r+n>1$ for $n\ge1$, for all
-$k\ge n$ the consecutive survival terms $T_k=a_k S_{r+k}(x)$ satisfy
+For $a>1$ and $x>0$, integrate the unnormalized gamma tail by
+parts. Keeping terms through index $d=\min(3,\lfloor a\rfloor-1)$ gives
 
 $$
-\frac{T_{k+1}}{T_k}\le
-\rho_n=p_*\max\!\left(1,\frac{A+n}{n+1}\right)
-       \left(1+\frac{x}{r+n}\right).
+\begin{split}
+P_4(a,x)&=\sum_{j=0}^{d} x^{-j}\prod_{\ell=1}^j(a-\ell),\\
+\Gamma(a,x)&=e^{-x}x^{a-1}P_4(a,x)
+ +\left(\prod_{\ell=1}^{d+1}(a-\ell)\right)\Gamma(a-d-1,x).
+\end{split}
 $$
 
-If $\rho_n<1$, $R_n\le T_n/(1-\rho_n)$. The ratio rule uses the smaller
-of this bound and the mass bound. When $\rho_n\ge1$ it uses the mass bound.
-Its extra evaluation of $T_n$ is work even though that term is not
-included in $L_n$.
+The empty product is one. The coefficient of the residual integral is
+nonnegative, including at noninteger shapes, because $a\ge d+1$ and
+$\Gamma(b,x)=\int_x^\infty e^{-t}t^{b-1}\,dt>0$ for finite $b$ and $x>0$.
+Then the normalized gamma recurrence yields
 
-## A continuous comparison
+$$
+\frac{S_{a+1}(x)}{S_a(x)}
+ =1+\frac{e^{-x}x^a}{\Gamma(a+1)S_a(x)}
+ \le 1+\frac{x}{aP_4(a,x)}.
+$$
 
-For $w=(1.5,2,3)$, $\nu=(20,60,140)$, every $q\in[5990,6010]$ can meet
-the $10^{-8}$ truncation target by $n=1286$ using the joint bound.
-At this term count a single feasible tilt $v=19/10,\ u=7/10$ proves the
-claim across the interval. Let $q_0,q_1$ be the two endpoints.
-For fixed $u,v$, the bound decreases with $q$, as does $L_n(q)$. Thus
-$B_n(u,v;q_0)/L_n(q_1)$ is an upper bound for the joint rule's relative
-bound throughout the interval. For any checkpoint $k\le n$, the omitted
-mass is at least $a_n$ while $L_k(q)\le L_n(q_0)$, so
-$a_n/L_n(q_0)$ lower-bounds the relative mass bound. Finally,
-$\rho_k(q)\ge\rho_n(q_0)>1$ over the same domain, so the ratio rule must
-fall back to mass.
+At fixed $x$, every included term grows with $a$ and new terms enter
+with a positive sign. The bound on the gamma ratio therefore decreases
+with $a$. Setting $a=r+n>1$ and combining it with the mixture coefficient
+bound gives a uniform bound for $k\ge n$, where $T_k=a_k S_{r+k}(x)$.
 
-The [proof script](../validation/prove_range.py) checks these comparisons
-with exact rational arithmetic. It uses the finite integer-shape gamma
-survival polynomial, a rational coefficient recurrence and rational Taylor
-enclosures of the exponential factors. [The table](../validation/range_proof.csv)
-reports the margins. This is a term-count comparison. The scalar and batched
-benchmarks measure elapsed time separately, including the cost of choosing a
-bound. For the near-equal two-exponential example, the ratio rule can use
-fewer terms than joint stopping.
+$$
+\frac{T_{k+1}}{T_k}\le \rho_n(x)
+ =p_*\max\!\left(1,\frac{A+n}{n+1}\right)
+       \left(1+\frac{x}{(r+n)P_4(r+n,x)}\right).
+$$
+
+If $\rho_n<1$, the envelope is $R_n\le T_n/(1-\rho_n)$. The ratio rule
+takes the smaller of this envelope and the mass bound, and uses the mass
+bound alone when $\rho_n\ge1$. Its bound can evaluate the first omitted
+gamma survival as well as its coefficient. The first-order alternative
+uses only the leading term of $P_4$. [Incomplete-gamma recurrence](https://dlmf.nist.gov/8.8.E6)
+· [Integration-by-parts expansion](https://dlmf.nist.gov/8.11.E2)
+
+## Two continuous comparisons
+
+The [exact rational checker](../validation/prove_range.py) compares the
+joint, mass and four-term ratio rules at the same relative target
+$10^{-8}$ across $q\in[5990,6010]$. The checker combines finite Erlang
+survival polynomials, a rational coefficient recurrence and Taylor
+enclosures of positive exponentials. It verifies inequalities before
+rounding the margins for display. [Proof table](../validation/range_proof.csv)
+
+With $w=(1,2,4)$ and $\nu=(2,2,2)$, the joint rule can pass by $n=2651$.
+A single feasible tilt $v=133283/100000,\ u=177/200$ suffices.
+The fixed-tilt bound and $L_n$ each decrease with $q$, so the upper
+bound at the left endpoint divided by the partial sum at the right
+endpoint bounds the relative error across the interval. For $k\le n$,
+the omitted mass is at least $a_n$ and $L_k(q)\le L_n(5990)$.
+This gives a lower bound on the mass rule's relative bound. In addition,
+$\rho_k(q)\ge \rho_n(5990)>1$, so the ratio rule falls back to mass.
+
+With $w=(1.5,2,3)$ and $\nu=(20,60,140)$, the sharper ratio rule can
+pass by $n=1168$ across the interval. The earlier first-order comparison
+for these weights gave an advantage to joint stopping. At integer shape
+the gamma survival equals $e^{-x}H_a(x)$, where
+$H_a(x)=\sum_{j=0}^{a-1}x^j/j!$. If $b<a$, then $H_a/H_b$ increases with
+$x$. Each term of $(H_a-H_b)/H_b$ is a monomial with degree higher than
+that of $H_b$, divided by $H_b$. Thus $T_n/L_n$ increases with $x$.
+The envelope's factor $\rho_n(x)$ also increases with $x$, since the
+polynomial $P_4(r+n,x)$ decreases with $x$. It suffices to check the right
+endpoint of the interval.
+
+At the midpoint of the second example, even the optimized joint bound
+fails at this cap. To check this, bracket the unique count optimizer
+$v^*$ by rational values $v_0<v^*<v_1$ using the count mean.
+The count factor is bounded below by $G(v_0)/v_1^n$.
+Multiply it by the minimum of the gamma part at $u=(r+n)/x$ to
+lower-bound the joint bound. The mass fallback also fails there, as the
+omitted mass contains $a_n$. The result describes stopping work.
+The benchmarks time each rule's complete call, including its bound evaluation.
+[Paired benchmark](../validation/paired_work.csv)
+
+### A conditional adjacent-term check
+
+When each active negative-binomial shape is at least one, its adjacent
+coefficient ratio $p_i(r_i+k)/(k+1)$ decreases with $k$. Independent
+convolution preserves log-concavity, so the ratios $a_{k+1}/a_k$
+also decrease. For integer total shape $r$, the gamma survival ratios
+likewise decrease along $a=r+k$. Indeed, writing
+$H_{a+1}/H_a=1+h_a$ with $h_a=x^a/(a!H_a)$ gives
+$1/h_a=\sum_{j=1}^a a!x^{-j}/(a-j)!$. The existing summands increase
+with $a$ and another positive summand enters each step. The product
+$T_k=a_kS_{r+k}$ is then log-concave in $k$. [Convolution theorem](https://doi.org/10.1016/0095-8956%2874%2990071-9)
+
+Under those conditions the exact ratio $T_{n+1}/T_n$ can replace
+$\rho_n$ in the envelope when the ratio is below one. The checker
+confirms that this conditional envelope meets the same target at the
+midpoint of the high-shape comparison, using the exact rational Erlang
+polynomials. The public ratio rule uses the four-term inequality
+throughout its positive real-shape domain. The joint comparison above
+is against that implemented rule. [Proof table](../validation/range_proof.csv)
 
 ## Interpretation and scope
 
@@ -162,7 +222,32 @@ both $(P(Q>q)-L_n)/L_n$ and $(P(Q>q)-L_n)/P(Q>q)$ are bounded by
 $B_n/L_n$. A reported log interval is the floating-point evaluation of
 these endpoints. Convergence concerns truncation. Gamma survival,
 coefficient arithmetic and the optimizer can introduce rounding errors.
-Equal weights and support cases omit no series terms. Wide weight spectra
+Equal weights and support cases omit no series terms. Positive finite
+thresholds are evaluated when their normalized value $x=q/(2b)$ is in
+the normal double range and below $2^{26}$. This guard avoids coarse
+absolute spacing at high normalized thresholds and subnormal loss at
+the lower end. A failure to represent a component half-degree, weight
+ratio or shape sum is also reported as a numerical limit.
+
+The normalization cutoff also limits one specific error. With weights
+and shapes held fixed, let $x$ and $\hat x$ be the exact and rounded
+normalized thresholds. For a gamma component of shape $a$, the hazard
+is the reciprocal of
+$\int_0^\infty e^{-t}(1+t/x)^{a-1}\,dt$. For $a\ge1$ this reciprocal
+is at most one. For $a<1$, using $\log(1+t/x)\le t/x$ gives an upper
+bound of $1+(1-a)/x$. The mixture hazard is a survival-weighted mean of
+the component hazards and every shape is at least $r$. Integration
+therefore bounds the change in log survival due to threshold
+normalization alone by
+
+$$
+|\hat x-x| + \max(0,1-r)\,|\log(\hat x/x)|.
+$$
+
+Below the upper cutoff, the normalization's absolute rounding is less
+than $2^{-27}$ with binary64 round-to-nearest. This calculation holds
+the mixture law fixed. Coefficients, summed shapes and numerical gamma
+survival evaluations have independent rounding errors. Wide weight spectra
 can make the common scale too small for a practical expansion.
 
 For comparison, earlier gamma-mixture truncation analysis controls omitted

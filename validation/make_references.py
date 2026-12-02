@@ -34,6 +34,8 @@ CASES = [
      "Erlang residues", [3000, 6000, 9000]),
     ("high_shape", "deep_multiscale", [1.5, 2, 3], [20, 60, 140], 4096,
      "Erlang residues", [2500, 6000, 9000]),
+    ("three_scales_joint", "deep_multiscale", [1, 2, 4], [2, 2, 2], 4096,
+     "Erlang residues", [6000]),
 ]
 
 

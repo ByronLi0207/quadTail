@@ -1,5 +1,7 @@
 # Fixed-design known-variance Gaussian ridge score test on public predictors.
 library(quadTail)
+source(system.file("examples", "decision-rule.R", package = "quadTail", mustWork = TRUE),
+       local = TRUE)
 d <- datasets::longley
 y <- d$Employed
 design <- scale(d[setdiff(names(d), "Employed")])
@@ -13,10 +15,7 @@ q <- sum(weights * scores^2)
 
 at_budget <- function(budget, alpha) {
     ans <- quad_tail(q, weights, max_terms = budget)
-    cutoff <- log(alpha)
-    decisive <- if (ans$log_upper < cutoff) "reject" else if
-        (ans$log_lower >= cutoff) "do_not_reject" else "undecided"
-    data.frame(alpha = alpha, decision = decisive, ans)
+    data.frame(alpha = alpha, decision = interval_decision(ans, alpha), ans)
 }
 
 # Compare the whole interval with a pre-specified threshold.

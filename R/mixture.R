@@ -96,7 +96,7 @@ mixture_tails <- function(x, r, shape, lp, log_tol, cap, method) {
         } else if (method == "ratio") {
             # Uniform bound on T_(k+1)/T_k for k >= n, with T_k = a_k S_k.
             rho <- log_max_p + log1p(max(0, (active_shape - 1) / (n + 1))) +
-                log1p(q / (r + n))
+                log_gamma_ratio_bound(q, r + n)
             usable <- rho < 0
             omitted <- log_mass[n + 1L] + gamma_logtail(q[usable], r + n) -
                 log1mexp(rho[usable])
@@ -114,6 +114,20 @@ mixture_tails <- function(x, r, shape, lp, log_tol, cap, method) {
     data.frame(log_lower = lower, log_upper = pmin(0, log_add(lower, remainder)),
                log_remainder_bound = remainder, log_relative_bound = remainder - lower,
                terms = n_used, tolerance_met = status == "converged", status = status)
+}
+
+# Bound S_(a+1)(x)/S_a(x) using up to four positive integration-by-parts
+# terms in S_a(x). The polynomial grows with a, so this also bounds all
+# later ratios. Include term j only when a >= j + 1, which keeps the
+# residual nonnegative at non-integer shapes.
+log_gamma_ratio_bound <- function(x, a) {
+    log_x <- log(x)
+    log_term <- log_poly <- rep(0, length(x))
+    for (j in seq_len(min(3, floor(a) - 1))) {
+        log_term <- log_term + log(a - j) - log_x
+        log_poly <- log_add(log_poly, log_term)
+    }
+    log_add(0, log_x - log(a) - log_poly)
 }
 
 # A finite feasible tilt is sufficient for a bound. Use zero if the root
