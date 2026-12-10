@@ -3,16 +3,20 @@ if (!exists("interval_decision", mode = "function")) {
     source(system.file("examples", "decision-rule.R", package = "quadTail", mustWork = TRUE))
 }
 
-# Run the README cutoff command in a fresh session when testing the checkout.
-if (file.exists("README.md")) {
-    row <- grep("docs/details.md#certified-decisions", readLines("README.md"),
-                value = TRUE, fixed = TRUE)
-    stopifnot(length(row) == 1L)
-    command <- strsplit(row, "`", fixed = TRUE)[[1L]][2L]
-    output <- system2("Rscript", c("--vanilla", "-e",
-                                   shQuote(paste("library(quadTail);", command))),
-                      stdout = TRUE)
-    stopifnot(identical(output, '[1] "reject"'))
+# Run the guide's cutoff example in a fresh session when testing the checkout.
+if (file.exists("docs/details.md")) {
+    guide <- readLines("docs/details.md")
+    section <- match("### Certified decisions", guide)
+    stopifnot(!is.na(section))
+    guide <- guide[seq.int(section + 1L, length(guide))]
+    start <- match("```r", guide)
+    end <- match("```", guide)
+    stopifnot(!is.na(start), !is.na(end), end > start + 1L)
+    example <- guide[seq.int(start + 1L, end - 1L)]
+    command <- paste(example, collapse = "\n")
+    output <- system2("Rscript", c("--vanilla", "-e", shQuote(command)), stdout = TRUE)
+    stopifnot(identical(output, '[1] "reject"'),
+              identical(grep("^#> ", example, value = TRUE), paste("#>", output)))
 }
 
 # These diagnostic upper endpoints previously yielded rejection.

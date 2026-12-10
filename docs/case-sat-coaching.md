@@ -36,6 +36,14 @@ positive null weights computed above.
 
 ## Run the test
 
+With quadTail installed, run this command from the root of a local clone.
+
+```sh
+Rscript --vanilla inst/scripts/quad-tail-batch.R examples/coaching-q.csv
+```
+
+If you prepared the CSV in an empty directory, run the installed script there.
+
 ```sh
 Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' coaching-q.csv
 ```

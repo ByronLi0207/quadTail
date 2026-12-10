@@ -26,40 +26,24 @@ quad_pvalue(30, weights = c(3, 2, 1))
 ```
 
 A statistic of 30 or greater has a probability of about 0.00386 under this null distribution.
-The result is the midpoint of the probability interval.
-Use `quad_tail()` to see the interval and whether the truncation target was met.
 
 ## More commands
 
-Run the R calls after `library(quadTail)`. Run the sample CSV command after installation, in a shell with `curl` and `Rscript`. Run the SKAT export, cutoff review, and SAT commands from the root of a local clone with quadTail installed. The SKAT export also needs SKAT.
+Install quadTail, then run the R calls after `library(quadTail)`.
+Run the `Rscript` commands in a shell from the root of a local clone.
 
 | Task | Command | Guide |
 | --- | --- | --- |
-| Keep a tiny p-value on the log scale | `quad_pvalue(6000, weights = c(2.9, 3), df = 2, log.p = TRUE)` | [R examples](docs/details.md#get-a-p-value-in-r) |
-| Read the bounds and status | `quad_tail(c(600, 6000), weights = c(2.9, 3), df = 2)[, c("q", "log_lower", "log_upper", "terms", "status")]` | [Bounds and status](docs/details.md#read-the-bounds-and-status) |
-| Run the sample CSV | `curl -fsSL -o quadtail-sample.csv https://raw.githubusercontent.com/ByronLi0207/quadTail/main/examples/score-tests.csv && Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' quadtail-sample.csv` | [CSV format and output](docs/details.md#run-score-tests-from-a-csv) |
-| Export the sample continuous SKAT tests | `Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' --skat-export examples/skat/phenotypes.csv examples/skat/dosages.csv examples/skat/variants.csv skat-input.csv --trait LDL_C_mg_dL --unit mg/dL --covariates age_years,sex --factors sex` | [SKAT export and review](docs/details.md#export-and-review-continuous-skat-tests) |
-| Review tests at the original scan cutoff | `Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' examples/skat-review-batch.csv > review-tail.csv && Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' --review --markdown examples/skat-review-batch.csv review-tail.csv review-handoff.md --cutoff 2.5e-6` | [Review at the original scan cutoff](docs/details.md#review-at-the-original-scan-cutoff) |
-| Compare SAT coaching effects across trials | `Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' examples/coaching-q.csv` | [SAT coaching trials](docs/case-sat-coaching.md) |
-| Check an exponential tail against a log cutoff | `source(system.file("examples", "decision-rule.R", package = "quadTail", mustWork = TRUE)); interval_decision(quad_tail(6000, 3, df = 2), log_alpha = -400 * log(10))` | [Certified decisions](docs/details.md#certified-decisions) |
+| Read bounds and status | `quad_tail(30, c(3, 2, 1))` | [Bounds](docs/details.md#read-the-bounds-and-status) |
+| Keep a p-value on the log scale | `quad_pvalue(6000, weights = c(2.9, 3), df = 2, log.p = TRUE)` | [R examples](docs/details.md#get-a-p-value-in-r) |
+| Run the sample CSV | `Rscript --vanilla inst/scripts/quad-tail-batch.R examples/score-tests.csv` | [CSV format](docs/details.md#run-score-tests-from-a-csv) |
+| Compare SAT coaching effects | `Rscript --vanilla inst/scripts/quad-tail-batch.R examples/coaching-q.csv` | [SAT coaching trials](docs/case-sat-coaching.md) |
 
-## Inputs
+The [usage guide](docs/details.md) shows full commands and sample output.
 
-- In R, give the observed statistic and the positive null weights.
-- Use one degree of freedom per weight by default. Supply one `df` or one per weight.
-- In a UTF-8 CSV, use one row per test and include `test_id`, `statistic`, and `weights`.
-- Separate weights and optional `df` values with semicolons. See the [CSV format](docs/details.md#run-score-tests-from-a-csv).
-- Use a decimal point in CSV numbers. Quote fields with thousands separators, as in `"6,000"`.
-- Change the units of the statistic and all weights together before conversion if a positive input is below the normal double range. See [bounds and status](docs/details.md#read-the-bounds-and-status).
+## Inputs and limits
 
-## Limits
-
-- Positive weights and central chi-squares only. Differences of chi-squares and noncentral terms are not covered.
-- The chi-square variables must be independent.
-- A wide spread of weights can exhaust the term budget.
-- The truncation bounds apply in exact arithmetic. The floating-point guard is a diagnostic for general mixtures.
-- A tail can underflow on the probability scale. Read the log endpoints for very small p-values.
-- For `numeric_limit`, `quad_pvalue()` warns and returns `NA` on either scale.
+Use positive weights for independent central chi-squares. See the [CSV format](docs/details.md#run-score-tests-from-a-csv) and [numerical limits](docs/details.md#read-the-bounds-and-status).
 
 ## Tests
 

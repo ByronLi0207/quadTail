@@ -2,6 +2,8 @@
 
 Return values, the method, the validation runs and related software.
 
+The guide also covers [SKAT export](#export-and-review-continuous-skat-tests), [review at the original scan cutoff](#review-at-the-original-scan-cutoff), [certified decisions](#certified-decisions), and the [SAT coaching case](case-sat-coaching.md#run-the-test).
+
 ## Get a p-value in R
 
 [Install quadTail](../README.md#install), then run these examples in R.
@@ -25,6 +27,18 @@ quad_pvalue(6000, weights = c(2.9, 3), df = 2, log.p = TRUE)
 `quad_pvalue()` returns the midpoint of the probability interval. Use `quad_tail()` to see the interval and status.
 
 ## Read the bounds and status
+
+```r
+quad_tail(30, c(3, 2, 1))
+#>    q log_lower log_upper log_remainder_bound log_relative_bound terms
+#> 1 30 -5.556591 -5.556591           -24.03141          -18.47482    66
+#>   tolerance_met    status roundoff_guard precision_limited log_guard_lower
+#> 1          TRUE converged   1.105523e-13             FALSE       -5.556591
+#>   log_guard_upper roundoff_certified
+#> 1       -5.556591              FALSE
+```
+
+Select the log bounds and status columns to compare several thresholds.
 
 ```r
 quad_tail(c(600, 6000), weights = c(2.9, 3), df = 2)[, c("q", "log_lower", "log_upper", "terms", "status")]
@@ -53,7 +67,13 @@ See `?quadTail::quad_tail` for all arguments and columns.
 
 ## Run score tests from a CSV
 
-Run this example after installation, in a shell with `curl` and `Rscript`. It saves [the sample CSV](../examples/score-tests.csv) as `quadtail-sample.csv` in the current folder and runs the installed script on it.
+With quadTail installed, run the batch script from the root of a local clone.
+
+```sh
+Rscript --vanilla inst/scripts/quad-tail-batch.R examples/score-tests.csv
+```
+
+To run the same example from an empty directory, download [the sample CSV](../examples/score-tests.csv) and use the installed script.
 
 ```sh
 curl -fsSL -o quadtail-sample.csv https://raw.githubusercontent.com/ByronLi0207/quadTail/main/examples/score-tests.csv
@@ -215,6 +235,7 @@ Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package
 ```
 
 ```text
+Review: 1 at or below cutoff, 2 above cutoff, 0 need review (cutoff 2.5e-6).
 Wrote review-handoff.md
 ```
 
@@ -340,6 +361,7 @@ input. Use `log_alpha` when the cutoff is already in log space.
 library(quadTail)
 source(system.file("examples", "decision-rule.R", package = "quadTail", mustWork = TRUE))
 interval_decision(quad_tail(6000, 3, df = 2), log_alpha = -400 * log(10))
+#> [1] "reject"
 ```
 
 For a weighted mixture, the optional [Arb verifier](../validation/certify_tail.py)
