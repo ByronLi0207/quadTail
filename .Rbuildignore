@@ -5,6 +5,7 @@
 ^LICENSE\.md$
 ^README\.md$
 ^docs$
+^examples$
 ^paper$
 ^validation$
 ^\.github$

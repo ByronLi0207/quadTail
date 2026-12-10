@@ -54,6 +54,25 @@ quad_tail(c(600, 6000), weights = c(2.9, 3), df = 2)[, c("q", "log_lower", "log_
 
 See `?quad_tail` for all arguments and columns.
 
+## Batch score tests from CSV
+
+The installed package includes a script for a file of tests. With [examples/score-tests.csv](examples/score-tests.csv) saved as `score-tests.csv`:
+
+```sh
+Rscript "$(Rscript -e 'cat(system.file("scripts", "quad-tail-batch.R", package = "quadTail"))')" score-tests.csv
+```
+
+```csv
+"test_id","p_upper","log_lower","log_upper","status","tolerance_met","precision_limited"
+"chr1_101000_131000",0.0551016706267581,-2.89857525171524,-2.89857524337804,converged,TRUE,FALSE
+"chr2_212000_259000",0.023087154535959,-3.76847890273703,-3.76847889681901,converged,TRUE,FALSE
+"chr3_311000_366000",0,-996.598802618338,-996.598802618052,converged,TRUE,FALSE
+```
+
+Use one test per line in a UTF-8 CSV with columns `test_id`, `statistic`, `weights` and optional `df`. Column names are case-insensitive. Separate weights or degrees of freedom with semicolons inside a field. Use one `df` or one per weight. If the column is absent, all degrees of freedom are 1. Put fields with thousands separators in double quotes, as in `"6,000"`.
+
+Output goes to standard output in input order. `p_upper` is the probability-scale upper endpoint and can underflow to zero. Use `log_upper` for small tails and check `tolerance_met` and `precision_limited` before using an endpoint.
+
 ## Limits
 
 - Positive weights and central chi-squares only. Differences of chi-squares and noncentral terms are not covered.

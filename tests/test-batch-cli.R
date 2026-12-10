@@ -1,0 +1,88 @@
+script <- system.file("scripts", "quad-tail-batch.R", package = "quadTail")
+stopifnot("batch command is installed" = nzchar(script))
+
+run_batch <- function(csv) {
+    input <- tempfile("score tests ", fileext = ".csv")
+    output <- tempfile()
+    errors <- tempfile()
+    on.exit(unlink(c(input, output, errors)))
+    writeBin(charToRaw(enc2utf8(csv)), input)
+    status <- system2(
+        file.path(R.home("bin"), "Rscript"),
+        c("--vanilla", shQuote(script), shQuote(input)),
+        stdout = output, stderr = errors,
+        env = paste0("R_LIBS=", shQuote(paste(.libPaths(), collapse = .Platform$path.sep)))
+    )
+    list(status = status, output = readLines(output), errors = readLines(errors))
+}
+
+csv <- paste(c(
+    "\ufeff  ",
+    " StAtIsTiC , WEIGHTS , TEST_ID , Df, Export",
+    '25.5,3;2.5,"0001, ""replicate""",2;2,screen A',
+    " \t ",
+    '"6,000",2.9;3,0002,2,screen B',
+    '"1,220","1,200;1,200",0003,1;3,screen C',
+    "1e11,1,range-limit,1,screen D"
+), collapse = "\r\n")
+run <- run_batch(csv)
+stopifnot(run$status == 0L, !length(run$errors))
+out <- read.csv(text = run$output, colClasses = c(test_id = "character"))
+stopifnot(
+    identical(out$test_id, c('0001, "replicate"', "0002", "0003", "range-limit")),
+    identical(out$status, c("converged", "converged", "exact", "numeric_limit")),
+    identical(out$tolerance_met, c(TRUE, TRUE, TRUE, FALSE)),
+    identical(out$precision_limited, c(FALSE, FALSE, FALSE, TRUE))
+)
+
+# The sum of two scaled chi-square(2) variables is a sum of exponentials.
+# Integrating their convolution gives S(q) = (a exp(-q/a) - b exp(-q/b)) / (a-b).
+log_exponential_sum <- function(q, a, b) {
+    -q / a + log(a / (a - b)) + log1p(-(b / a) * exp(-q * (1 / b - 1 / a)))
+}
+reference <- c(log_exponential_sum(25.5, 6, 5),
+               log_exponential_sum(6000, 6, 5.8),
+               pchisq(1220 / 1200, 4, lower.tail = FALSE, log.p = TRUE))
+stopifnot(
+    all(abs(out$log_lower[1:3] - reference) < 2e-8),
+    all(abs(out$log_upper[1:3] - reference) < 2e-8),
+    all(abs(log(out$p_upper[c(1, 3)]) - reference[c(1, 3)]) < 2e-8),
+    out$p_upper[2] == 0,
+    out$log_lower[4] == -Inf,
+    out$log_upper[4] == 0
+)
+
+run <- run_batch("test_id,statistic,weights\n0004,12,2;2\n")
+stopifnot(run$status == 0L, !length(run$errors))
+default_df <- read.csv(text = run$output)
+stopifnot(abs(default_df$log_upper - pchisq(6, 2, lower.tail = FALSE,
+                                           log.p = TRUE)) < 1e-12)
+
+expect_error <- function(lines, location, explanation) {
+    run <- run_batch(paste(lines, collapse = "\n"))
+    stopifnot(run$status != 0L, !length(run$output), length(run$errors) == 1L,
+              grepl(location, run$errors, fixed = TRUE),
+              grepl(explanation, run$errors, fixed = TRUE))
+}
+
+header <- "test_id,statistic,weights"
+expect_error(c("", "test_id,statistic", "a,10"),
+             "line 2, column 'weights'", "required")
+expect_error(c(header, "a,10,3", "", "b,2"),
+             "line 4, column 'weights'", "missing field")
+expect_error(c(header, "a,1,200,3"),
+             "line 2, column 4", "fields containing commas")
+expect_error(c(header, "", 'a,"12,34",2'),
+             "line 3, column 'statistic'", "invalid number")
+expect_error(c(header, 'a,10,"2"extra'),
+             "line 2, column 3", "malformed CSV")
+expect_error(c(header, "a,10,2;"),
+             "line 2, column 'weights'", "invalid number")
+expect_error(c(header, "a,10,0"),
+             "line 2, column 'weights'", "positive")
+expect_error(c(paste0(header, ",df"), "a,10,1;2,1;2;3"),
+             "line 2, column 'df'", "one value or one per weight")
+expect_error(c(paste0(header, ",WEIGHTS"), "a,10,1,2"),
+             "line 1, column 4", "duplicate")
+expect_error(c(header, "a,1e-400,2"),
+             "line 2, column 'statistic'", "outside the double-precision range")
