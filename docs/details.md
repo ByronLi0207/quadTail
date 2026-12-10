@@ -174,7 +174,30 @@ The first review row has ID `SYN01:LDL_C_mg_dL:GENE001:pLoF_missense`, old p-val
 
 The export uses the continuous fixed-`rho = 0` weighted linear model with Beta(1, 25) dosage multipliers. For weighted dosages `W`, null residuals `r`, and residual projector `P`, it computes `Q = ||W' r||^2 / (2 s^2)` and takes the retained eigenvalues of `W' P W / 2`. The residual variance `s^2` is in squared trait units and uses residual degrees of freedom. The export checks Q against SKAT before writing, records both values, and saves the SKAT p-value and its method. The `statistic` column repeats Q for the existing batch command. The tail calculation uses SKAT's plug-in null distribution. [SKAT statistic](https://github.com/cran/SKAT/blob/master/R/SKAT_Linear.R) · [SKAT weight filter](https://github.com/cran/SKAT/blob/master/R/Function.R)
 
-The review joins by exact `test_id` and keeps batch metadata. It ranks smaller upper bounds first using `minus_log10_p_upper`, even when the probability column rounds to zero. The cutoff is 0.05 divided by the number of tests. Rows with unresolved or limited precision, missed tolerance, or an interval that crosses the cutoff are marked `review needed`. Use `--review --markdown` and a `.md` output path for a Markdown table. In Excel, import any all-digit ID column as text to keep leading zeros.
+The review joins by exact `test_id` and ranks smaller upper bounds first using `minus_log10_p_upper`. The CSV keeps the nonempty batch metadata and the log bounds. Both export and review CSVs omit empty columns. In Excel, import any all-digit ID column as text to keep leading zeros.
+
+The review cutoff is 0.05 divided by the number of tests in the input CSV. If the batch is a subset of a larger scan, compare the log bounds with the original scan cutoff separately. Rows with unresolved or limited precision, missed tolerance, or an interval that crosses the review cutoff are marked `review needed`.
+
+### Read the handoff table
+
+Use the `skat-input.csv` and `skat-tail.csv` files from the commands above. Add `--markdown` to the same review command for a short handoff table.
+
+```sh
+Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' --review --markdown skat-input.csv skat-tail.csv skat-review.md
+```
+
+Review: 1 at or below cutoff, 1 above cutoff, 0 need review (cutoff 0.025). Review alpha 0.05.
+
+**Model** ldl_c_mg_dl ~ age_years + sex
+
+**Trait unit** mg/dL
+
+| test_id | gene | mask | Old p | Upper p | Old call | New call |
+| --- | --- | --- | --- | --- | --- | --- |
+| SYN01:LDL_C_mg_dL:GENE001:pLoF_missense | GENE001 | pLoF_missense | 0.00360935 | 0.00360935 | at or below | at or below |
+| SYN01:LDL_C_mg_dL:GENE002:pLoF_missense | GENE002 | pLoF_missense | 0.627626 | 0.627626 | above | above |
+
+The old call uses the reported old p-value. The new call uses the interval and its status. Calls use unrounded values. See `log_upper` in the CSV if the upper p-value underflows to zero.
 
 ## See the tail plot
 

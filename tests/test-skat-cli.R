@@ -12,8 +12,9 @@ writeLines(c(' Sample_ID , LDL_C_mg_dL , age_years , SEX , collection_date ',
              '0007,1263,60,M,2026-01-27', '0008,1273,60,M,2026-01-28'), phenotypes)
 writeLines(c("Variant_ID, gene , MASK , build ,cohort",
              "Var-01,0007,rare,GRCh38,SYN01", "Constant,0007,rare,GRCh38,SYN01"), variants)
-writeLines(c(" sample_ID , VAR-01 , Constant ",
-             sprintf("%04d,%d,0", 8:1, rep(c(1, 0), 4))), dosages)
+writeLines(c("\ufeff sample_ID , VAR-01 , Constant ",
+             sprintf("%04d,%d,0", 8:1, rep(c(1, 0), 4))), dosages, useBytes = TRUE)
+portable_path <- function(x) gsub("\\", "/", x, fixed = TRUE)
 run <- function(args) {
     output <- tempfile()
     errors <- tempfile()
@@ -35,9 +36,9 @@ if (nzchar(system.file(package = "SKAT"))) {
     stopifnot("export reports conclusion before path" = result$status == 0L,
               length(result$output) == 2L, grepl("1 test", result$output[1L], fixed = TRUE),
               grepl("Q check", result$output[1L], fixed = TRUE),
-              identical(result$output[2L], paste("Wrote", export)))
+              identical(portable_path(result$output[2L]), paste("Wrote", portable_path(export))))
     x <- read.csv(export, colClasses = c(gene = "character", weights = "character"),
-                  check.names = FALSE)
+                  check.names = FALSE, fileEncoding = "UTF-8-BOM")
     # The four age/sex cells have residual pairs ±3, ±5, ±3, ±5. Each
     # pair's 0/1 genotype has centered squared norm 1/2 and MAF 1/4.
     w <- 25 * (3/4)^24
@@ -67,8 +68,17 @@ if (nzchar(system.file(package = "SKAT"))) {
     variant_rows <- readLines(variants)
     writeLines(c(variant_rows, "Var-01,0007,pLoF,GRCh38,SYN01"), variants)
     stopifnot("a variant may occur in separate masks" = run(args)$status == 0L,
-              identical(read.csv(export)$mask, c("rare", "pLoF")))
+              identical(read.csv(export, fileEncoding = "UTF-8-BOM")$mask, c("rare", "pLoF")))
     writeLines(variant_rows, variants)
+
+    no_dates <- args[1:9]
+    no_dates[2L] <- file.path(folder, "phenotypes-no-dates.csv")
+    no_dates[5L] <- file.path(folder, "no-dates.csv")
+    writeLines(sub(",[^,]+$", "", readLines(phenotypes)), no_dates[2L])
+    stopifnot(run(no_dates)$status == 0L)
+    columns <- names(read.csv(no_dates[5L], fileEncoding = "UTF-8-BOM"))
+    stopifnot("export omits empty optional columns" =
+                  !any(c("factor_covariates", "collection_start", "collection_end") %in% columns))
 
     check_error <- function(path, lines, location, advice, reported_path = path) {
         original <- readLines(path)
@@ -77,7 +87,7 @@ if (nzchar(system.file(package = "SKAT"))) {
         before <- readLines(export)
         result <- run(args)
         stopifnot(result$status == 1L, !length(result$output),
-                  any(grepl(reported_path, result$errors, fixed = TRUE)),
+                  any(grepl(portable_path(reported_path), portable_path(result$errors), fixed = TRUE)),
                   any(grepl(location, result$errors, fixed = TRUE)),
                   any(grepl(advice, result$errors, fixed = TRUE)),
                   identical(readLines(export), before))

@@ -37,10 +37,36 @@ review_markdown <- function(path, data, summary) {
         value <- gsub(">", "&gt;", value, fixed = TRUE)
         gsub("|", "&#124;", value, fixed = TRUE)
     }
+    summary <- paste(summary, sprintf("Review alpha %.3g.", data$review_alpha[1L]))
+    context <- character()
+    context_labels <- c(model = "Model", phenotype_unit = "Trait unit")
+    for (column in intersect(names(context_labels), names(data))) {
+        value <- unique(data[[column]])
+        if (length(value) == 1L && !is.na(value) && nzchar(trimws(value))) {
+            context <- c(context, paste0("**", context_labels[[column]], "** ", escape(value)), "")
+        }
+    }
+
+    if ("old_p_value" %in% names(data)) {
+        old_p <- data$old_p_value
+        known <- !is.na(old_p) & old_p >= 0 & old_p <= 1
+        data$old_call <- rep(NA_character_, nrow(data))
+        data$old_call[known] <- ifelse(old_p[known] <= data$review_cutoff[1L], "at or below", "above")
+    }
+    data$review_result <- sub(" cutoff$", "", data$review_result)
+    labels <- c(test_id = "test_id", gene = "gene", mask = "mask", old_p_value = "Old p",
+                p_upper = "Upper p", old_call = "Old call", review_result = "New call")
+    data <- workflow_nonempty_columns(data[intersect(names(labels), names(data))])
+    for (column in intersect(c("old_p_value", "p_upper"), names(data))) {
+        value <- data[[column]]
+        data[[column]] <- ifelse(is.na(value), "", sprintf("%.6g", value))
+    }
+
     row <- function(value) paste0("| ", paste(escape(value), collapse = " | "), " |")
     body <- vapply(seq_len(nrow(data)), function(i) row(unlist(data[i, ], use.names = FALSE)), "")
-    table <- c(row(names(data)), row(rep("---", ncol(data))), body)
-    workflow_write_lines(path, c("# Tail review", "", summary, "", table))
+    table <- c(row(labels[names(data)]), row(rep("---", ncol(data))), body)
+    workflow_write_lines(path, c("# Tail review", "", summary, "", context, table, "",
+                                 "Calls use unrounded values."))
 }
 
 review_command <- function(args) {
@@ -48,7 +74,7 @@ review_command <- function(args) {
     if (length(args) == 1L && args %in% c("--help", "-h")) {
         writeLines(c(usage, "Join by test_id and rank smaller upper p-value bounds first.",
                      "The review uses 0.05 divided by the number of tests as its cutoff.",
-                     "Output is CSV. Use --markdown to write a Markdown table."))
+                     "Output is CSV. Use --markdown for a short handoff table."))
         return(invisible(NULL))
     }
     markdown <- length(args) > 0L && args[1L] == "--markdown"

@@ -21,18 +21,25 @@ check_review_cli <- function() {
     }
     run <- function(output, flags = character()) run_args(c(flags, batch, tails, output))
     write_utf8 <- function(lines, path) writeLines(enc2utf8(lines), path, useBytes = TRUE)
+    slash <- function(path) chartr("\\", "/", path)
+    read_report <- function(path) {
+        lines <- readLines(path, encoding = "UTF-8")
+        lines[1L] <- sub("^\ufeff", "", lines[1L], useBytes = TRUE)
+        read.csv(text = lines, check.names = FALSE, colClasses = c(test_id = "character"),
+                 encoding = "UTF-8")
+    }
 
     stopifnot("review help documents the join arguments" = run_args("--help") == 0L,
               any(grepl("BATCH.csv TAIL.csv OUTPUT", readLines(stdout), fixed = TRUE)))
 
     batch_lines <- c(
-        " TEST_ID , Q, statistic, weights, cohort, gene, mask, Sample_Count, old_p_value, model, phenotype_unit",
-        '0001|A,800,800,1,EUR,GENE01,pLoF,"1,250",1e-13,LDL_C ~ age_years,mg/dL',
+        " TEST_ID , Q, statistic, weights, cohort, gene, mask, Sample_Count, old_p_value, model, phenotype_unit, skat_q, q_difference, notes",
+        '0001|A,800,800,1,EUR,GENE01,pLoF,"1,250",1e-13,LDL_C ~ age_years,mg/dL,800,0,',
         "",
-        "0002,2,2,1,EUR,GENE02,pLoF,960,0.2,LDL_C ~ age_years,mg/dL",
-        "0003,3,3,1,EUR,GENE03,pLoF,960,0.3,LDL_C ~ age_years,mg/dL",
-        "0004,4,4,1,EUR,GENE04,pLoF,960,0.4,LDL_C ~ age_years,mg/dL",
-        "0005,5,5,1,Cohorte \u00e9,GENE05,pLoF,960,0.5,LDL_C ~ age_years,mg/dL"
+        "0002,2,2,1,EUR,GENE02,pLoF,960,0.2,LDL_C ~ age_years,mg/dL,2,0,",
+        "0003,3,3,1,EUR,GENE03,pLoF,960,,LDL_C ~ age_years,mg/dL,3,0,",
+        "0004,4,4,1,EUR,GENE04,pLoF,960,0.4,LDL_C ~ age_years,mg/dL,4,0,",
+        "0005,5,5,1,Cohorte \u00e9,GENE05,pLoF,960,0.5,LDL_C ~ age_years,mg/dL,5,0, "
     )
     tail_lines <- c(
         " test_id , P_UPPER, LOG_LOWER, log_upper, status, tolerance_met, precision_limited",
@@ -42,16 +49,17 @@ check_review_cli <- function() {
         "0004,0.0183156388887342,-5,-4,term_limit,FALSE,FALSE",
         "0001|A,0,-800,-800,converged,TRUE,FALSE"
     )
-    write_utf8(batch_lines, batch)
-    write_utf8(tail_lines, tails)
+    bom <- function(lines) c(paste0("\ufeff", lines[1L]), lines[-1L])
+    write_utf8(bom(batch_lines), batch)
+    write_utf8(bom(tail_lines), tails)
 
     status <- run(report)
     stopifnot("review command succeeds" = status == 0L)
     summary <- readLines(stdout)
     stopifnot(grepl("1 at or below cutoff, 1 above cutoff, 3 need review", summary[1L], fixed = TRUE),
-              grepl(report, summary[2L], fixed = TRUE), !length(readLines(stderr)))
-    result <- read.csv(report, check.names = FALSE, colClasses = c(test_id = "character"),
-                       encoding = "UTF-8")
+              identical(slash(summary[2L]), paste("Wrote", slash(report))),
+              !length(readLines(stderr)))
+    result <- read_report(report)
     stopifnot(
         "metadata joins by exact ID before ranking" =
             identical(result$test_id, c("0001|A", "0005", "0004", "0002", "0003")),
@@ -59,7 +67,8 @@ check_review_cli <- function() {
         identical(result$cohort[2L], "Cohorte \u00e9"),
         all(result$mask == "pLoF"), all(result$phenotype_unit == "mg/dL"),
         result$sample_count[1L] == 1250, result$old_p_value[1L] == 1e-13,
-        !any(c("weights", "statistic") %in% names(result)),
+        !any(c("weights", "statistic", "notes") %in% names(result)),
+        identical(result$q, result$skat_q), all(result$q_difference == 0),
         "an underflowed tail ranks on the original log scale" = result$p_upper[1L] == 0,
         abs(result$minus_log10_p_upper[1L] - 347.435585522601) < 1e-8,
         "unresolved rows have no reported probability or rank" =
@@ -71,16 +80,26 @@ check_review_cli <- function() {
 
     stopifnot("Markdown command succeeds" = run(markdown, "--markdown") == 0L)
     table <- readLines(markdown, encoding = "UTF-8")
-    stopifnot(any(grepl("| test_id |", table, fixed = TRUE)),
-              any(grepl("0001&#124;A", table, fixed = TRUE)),
-              any(grepl("Cohorte \u00e9", table, fixed = TRUE)),
-              any(grepl("mg/dL", table, fixed = TRUE)))
+    rows <- table[startsWith(table, "|")]
+    stopifnot(
+        "Markdown keeps seven columns and every test" =
+            length(rows) == 7L &&
+            identical(rows[1L], "| test_id | gene | mask | Old p | Upper p | Old call | New call |"),
+        identical(rows[3L], "| 0001&#124;A | GENE01 | pLoF | 1e-13 | 0 | at or below | at or below |"),
+        identical(rows[4L], "| 0005 | GENE05 | pLoF | 0.5 | 0.00247875 | above | review needed |"),
+        identical(rows[7L], "| 0003 | GENE03 | pLoF |  |  |  | review needed |"),
+        "run metadata appears once above the table" =
+            sum(grepl("LDL_C ~ age_years", table, fixed = TRUE)) == 1L &&
+            sum(grepl("mg/dL", table, fixed = TRUE)) == 1L &&
+            sum(grepl("Review alpha 0.05", table, fixed = TRUE)) == 1L &&
+            !any(grepl("LDL_C ~ age_years|mg/dL|cutoff|alpha", rows))
+    )
 
     expect_bad_input <- function(output, location, advice) {
         status <- run(output)
         error <- paste(readLines(stderr), collapse = "\n")
         stopifnot(status == 1L, !file.exists(output),
-                  grepl(location, error, fixed = TRUE), grepl(advice, error, fixed = TRUE))
+                  grepl(slash(location), slash(error), fixed = TRUE), grepl(advice, error, fixed = TRUE))
     }
     bad_output <- file.path(work, "bad.csv")
     write_utf8(c(tail_lines, tail_lines[2L]), tails)
@@ -92,15 +111,19 @@ check_review_cli <- function() {
     write_utf8(sub("-800,-800", "-800,1", tail_lines, fixed = TRUE), tails)
     expect_bad_input(bad_output, paste0(tails, ": line 6, column 'log_upper'"), "zero")
     write_utf8(tail_lines, tails)
+    read_bytes <- function(path) readBin(path, "raw", n = file.size(path))
+    before <- read_bytes(batch)
     stopifnot("review cannot overwrite either input" = run(batch) == 1L,
-              identical(readLines(batch, encoding = "UTF-8"), batch_lines))
+              identical(read_bytes(batch), before))
 
     write_utf8(c("test_id,statistic,weights", "0001|A,1489,1"), batch)
     write_utf8(c(tail_lines[1L], "0001|A,4.94065645841247e-324,-744.5,-744.5,exact,TRUE,FALSE"), tails)
     stopifnot("review accepts a plain batch and a subnormal upper probability" = run(report) == 0L)
-    subnormal <- read.csv(report)
+    subnormal <- read_report(report)
     stopifnot(subnormal$statistic == 1489, subnormal$p_upper > 0,
               subnormal$p_upper < .Machine$double.xmin, subnormal$review_cutoff == 0.05)
+    stopifnot("Markdown omits absent SKAT fields for a plain batch" = run(markdown, "--markdown") == 0L,
+              "| test_id | Upper p | New call |" %in% readLines(markdown, encoding = "UTF-8"))
 }
 
 check_review_cli()

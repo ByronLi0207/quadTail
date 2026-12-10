@@ -31,15 +31,15 @@ Use `quad_tail()` to see the interval and whether the truncation target was met.
 
 ## More commands
 
-Run the R calls after `library(quadTail)`. Run the CSV command after installation, in a shell with `curl` and `Rscript`.
+Run the R calls after `library(quadTail)`. Run the sample CSV command after installation, in a shell with `curl` and `Rscript`. Run the SKAT and SAT commands from the root of a local clone with quadTail installed. The SKAT export also needs SKAT.
 
 | Task | Command | Guide |
 | --- | --- | --- |
 | Keep a tiny p-value on the log scale | `quad_pvalue(6000, weights = c(2.9, 3), df = 2, log.p = TRUE)` | [R examples](docs/details.md#get-a-p-value-in-r) |
-| Read the bounds and status | `quad_tail(c(600, 6000), weights = c(2.9, 3), df = 2)` | [Bounds and status](docs/details.md#read-the-bounds-and-status) |
+| Read the bounds and status | `quad_tail(c(600, 6000), weights = c(2.9, 3), df = 2)[, c("q", "log_lower", "log_upper", "terms", "status")]` | [Bounds and status](docs/details.md#read-the-bounds-and-status) |
 | Run the sample CSV | `curl -fsSL -o quadtail-sample.csv https://raw.githubusercontent.com/ByronLi0207/quadTail/main/examples/score-tests.csv && Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' quadtail-sample.csv` | [CSV format and output](docs/details.md#run-score-tests-from-a-csv) |
-| Export and review continuous SKAT tests | `Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' --skat-export --help` | [SKAT export and review](docs/details.md#export-and-review-continuous-skat-tests) |
-| Compare SAT coaching effects across trials | See the data and commands in the case study | [SAT coaching trials](docs/case-sat-coaching.md) |
+| Export the sample continuous SKAT tests | `Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' --skat-export examples/skat/phenotypes.csv examples/skat/dosages.csv examples/skat/variants.csv skat-input.csv --trait LDL_C_mg_dL --unit mg/dL --covariates age_years,sex --factors sex` | [SKAT export and review](docs/details.md#export-and-review-continuous-skat-tests) |
+| Compare SAT coaching effects across trials | `Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' examples/coaching-q.csv` | [SAT coaching trials](docs/case-sat-coaching.md) |
 | Check an exponential tail against a log cutoff | `source(system.file("examples", "decision-rule.R", package = "quadTail", mustWork = TRUE)); interval_decision(quad_tail(6000, 3, df = 2), log_alpha = -400 * log(10))` | [Certified decisions](docs/details.md#certified-decisions) |
 
 ## Inputs

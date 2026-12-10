@@ -67,7 +67,16 @@ workflow_write_lines <- function(path, output) {
     }, error = function(e) stop(path, ": ", conditionMessage(e), call. = FALSE))
 }
 
+workflow_nonempty_columns <- function(data) {
+    keep <- vapply(data, function(column) {
+        if (is.character(column)) return(any(nzchar(trimws(column), keepNA = TRUE), na.rm = TRUE))
+        any(!is.na(column))
+    }, logical(1))
+    data[keep]
+}
+
 workflow_write <- function(path, data) {
+    data <- workflow_nonempty_columns(data)
     quote <- function(x) paste0('"', gsub('"', '""', x, fixed = TRUE), '"')
     fields <- lapply(unname(data), function(column) {
         value <- if (is.character(column)) quote(column) else as.character(column)
