@@ -1,0 +1,4 @@
+test_id,statistic,weights,df,gene,mask,old_p_value,model,phenotype_unit
+SYN02:LDL_C_mg_dL:GENE101:pLoF,30,1,2,GENE101,pLoF,4e-7,ldl_c_mg_dl ~ age_years + sex,mg/dL
+SYN02:LDL_C_mg_dL:GENE102:pLoF,24,1,2,GENE102,pLoF,2e-6,ldl_c_mg_dl ~ age_years + sex,mg/dL
+SYN02:LDL_C_mg_dL:GENE103:pLoF,10,1,2,GENE103,pLoF,0.007,ldl_c_mg_dl ~ age_years + sex,mg/dL

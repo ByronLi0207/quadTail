@@ -37,7 +37,9 @@ review_markdown <- function(path, data, summary) {
         value <- gsub(">", "&gt;", value, fixed = TRUE)
         gsub("|", "&#124;", value, fixed = TRUE)
     }
-    summary <- paste(summary, sprintf("Review alpha %.3g.", data$review_alpha[1L]))
+    if (!is.na(data$review_alpha[1L])) {
+        summary <- paste(summary, sprintf("Review alpha %.3g.", data$review_alpha[1L]))
+    }
     context <- character()
     context_labels <- c(model = "Model", phenotype_unit = "Trait unit")
     for (column in intersect(names(context_labels), names(data))) {
@@ -70,24 +72,45 @@ review_markdown <- function(path, data, summary) {
 }
 
 review_command <- function(args) {
-    usage <- "Use --review [--markdown] BATCH.csv TAIL.csv OUTPUT."
+    usage <- "Use --review [--markdown] BATCH.csv TAIL.csv OUTPUT [--cutoff P]."
     if (length(args) == 1L && args %in% c("--help", "-h")) {
         writeLines(c(usage, "Join by test_id and rank smaller upper p-value bounds first.",
-                     "The review uses 0.05 divided by the number of tests as its cutoff.",
+                     "Use --cutoff P for the original scan cutoff (greater than 0 and at most 1).",
+                     "The default cutoff is 0.05 divided by the number of tests.",
                      "Output is CSV. Use --markdown for a short handoff table."))
         return(invisible(NULL))
     }
-    markdown <- length(args) > 0L && args[1L] == "--markdown"
-    if (markdown) args <- args[-1L]
-    if (length(args) != 3L || any(!nzchar(args) | startsWith(args, "-"))) {
-        stop(usage, call. = FALSE)
+    files <- character()
+    markdown <- FALSE
+    cutoff <- cutoff_text <- NULL
+    while (length(args)) {
+        arg <- args[1L]
+        args <- args[-1L]
+        if (arg == "--markdown" && !markdown) {
+            markdown <- TRUE
+        } else if (arg == "--cutoff") {
+            if (!is.null(cutoff)) stop("Use --cutoff only once.", call. = FALSE)
+            cutoff_text <- if (length(args)) trimws(args[1L]) else ""
+            cutoff <- tryCatch(csv_numbers(cutoff_text, 1L, "--cutoff", allow_subnormal = TRUE),
+                               error = function(e) NA_real_)
+            if (is.na(cutoff) || cutoff <= 0 || cutoff > 1) {
+                stop("--cutoff needs a probability greater than 0 and at most 1, such as 2.5e-6.",
+                     call. = FALSE)
+            }
+            args <- args[-1L]
+        } else if (nzchar(arg) && !startsWith(arg, "-")) {
+            files <- c(files, arg)
+        } else {
+            stop(usage, call. = FALSE)
+        }
     }
-    paths <- normalizePath(args, mustWork = FALSE)
+    if (length(files) != 3L) stop(usage, call. = FALSE)
+    paths <- normalizePath(files, mustWork = FALSE)
     if (paths[3L] %in% paths[1:2]) stop("Choose a separate output file.", call. = FALSE)
 
-    batch <- workflow_read(args[1L], "test_id")
+    batch <- workflow_read(files[1L], "test_id")
     tail_columns <- c("p_upper", "log_lower", "log_upper", "status", "tolerance_met", "precision_limited")
-    tails <- workflow_read(args[2L], c("test_id", tail_columns))
+    tails <- workflow_read(files[2L], c("test_id", tail_columns))
     ids <- review_ids(batch)
     tail_ids <- review_ids(tails)
     index <- match(ids, tail_ids)
@@ -126,12 +149,17 @@ review_command <- function(args) {
         metadata[[column]] <- review_numbers(batch, column, missing_p, allow_subnormal = TRUE)
     }
 
-    alpha <- 0.05
-    cutoff <- alpha / length(ids)
+    alpha <- NA_real_
+    if (is.null(cutoff)) {
+        alpha <- 0.05
+        cutoff <- alpha / length(ids)
+        cutoff_text <- sprintf("%.8g", cutoff)
+    }
+    log_cutoff <- log(cutoff)
     eligible <- !unresolved & tolerance_met & !precision_limited
     result <- rep("review needed", length(ids))
-    result[eligible & upper <= log(cutoff)] <- "at or below cutoff"
-    result[eligible & lower > log(cutoff)] <- "above cutoff"
+    result[eligible & upper <= log_cutoff] <- "at or below cutoff"
+    result[eligible & lower > log_cutoff] <- "above cutoff"
     score <- -upper / log(10)
     score[unresolved] <- NA_real_
     data <- as.data.frame(c(list(test_id = ids), metadata,
@@ -141,9 +169,15 @@ review_command <- function(args) {
                                  review_alpha = alpha, review_cutoff = cutoff, review_result = result[index])),
                           check.names = FALSE)
     data <- data[order(unresolved[index], upper[index]), , drop = FALSE]
-    summary <- sprintf("Review: %d at or below cutoff, %d above cutoff, %d need review (cutoff %.8g).",
+    summary <- sprintf("Review: %d at or below cutoff, %d above cutoff, %d need review (cutoff %s).",
                        sum(result == "at or below cutoff"), sum(result == "above cutoff"),
-                       sum(result == "review needed"), cutoff)
-    if (markdown) review_markdown(args[3L], data, summary) else workflow_write(args[3L], data)
-    cat(summary, "\nWrote ", args[3L], "\n", sep = "")
+                       sum(result == "review needed"), cutoff_text)
+    if (markdown) {
+        review_markdown(files[3L], data, summary)
+    } else {
+        # Keep the supplied decimal digits in the CSV.
+        if (is.na(alpha)) data$review_cutoff <- gsub(",", "", cutoff_text, fixed = TRUE)
+        workflow_write(files[3L], data)
+    }
+    cat(summary, "\nWrote ", files[3L], "\n", sep = "")
 }

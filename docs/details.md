@@ -176,7 +176,7 @@ The export uses the continuous fixed-`rho = 0` weighted linear model with Beta(1
 
 The review joins by exact `test_id` and ranks smaller upper bounds first using `minus_log10_p_upper`. The CSV keeps the nonempty batch metadata and the log bounds. Both export and review CSVs omit empty columns. In Excel, import any all-digit ID column as text to keep leading zeros.
 
-The review cutoff is 0.05 divided by the number of tests in the input CSV. If the batch is a subset of a larger scan, compare the log bounds with the original scan cutoff separately. Rows with unresolved or limited precision, missed tolerance, or an interval that crosses the review cutoff are marked `review needed`.
+The default review cutoff is 0.05 divided by the number of tests in the input CSV. Use `--cutoff` to carry over the original cutoff from a larger scan. Rows with unresolved or limited precision, missed tolerance, or an interval that crosses the review cutoff are marked `review needed`.
 
 ### Read the handoff table
 
@@ -198,6 +198,36 @@ Review: 1 at or below cutoff, 1 above cutoff, 0 need review (cutoff 0.025). Revi
 | SYN01:LDL_C_mg_dL:GENE002:pLoF_missense | GENE002 | pLoF_missense | 0.627626 | 0.627626 | above | above |
 
 The old call uses the reported old p-value. The new call uses the interval and its status. Calls use unrounded values. See `log_upper` in the CSV if the upper p-value underflows to zero.
+
+### Review at the original scan cutoff
+
+A scan with 20,000 planned tests at a Bonferroni alpha of 0.05 uses a p-value cutoff of `2.5e-6`. Pass that cutoff directly when you review a subset. The value must be greater than zero and at most one. Both calls use the same cutoff. The CSV records it in `review_cutoff`. The `review_alpha` column appears when the review calculates the cutoff from the input row count.
+
+From the root of a local clone, run these commands with quadTail installed. The [example batch](../examples/skat-review-batch.csv) contains three synthetic LDL-C test summaries with illustrative old p-values.
+
+```sh
+Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' examples/skat-review-batch.csv > review-tail.csv
+Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' --review --markdown examples/skat-review-batch.csv review-tail.csv review-handoff.md --cutoff 2.5e-6
+```
+
+```text
+Review: 1 at or below cutoff, 2 above cutoff, 0 need review (cutoff 2.5e-6).
+Wrote review-handoff.md
+```
+
+Review: 1 at or below cutoff, 2 above cutoff, 0 need review (cutoff 2.5e-6).
+
+**Model** ldl_c_mg_dl ~ age_years + sex
+
+**Trait unit** mg/dL
+
+| test_id | gene | mask | Old p | Upper p | Old call | New call |
+| --- | --- | --- | --- | --- | --- | --- |
+| SYN02:LDL_C_mg_dL:GENE101:pLoF | GENE101 | pLoF | 4e-07 | 3.05902e-07 | at or below | at or below |
+| SYN02:LDL_C_mg_dL:GENE102:pLoF | GENE102 | pLoF | 2e-06 | 6.14421e-06 | at or below | above |
+| SYN02:LDL_C_mg_dL:GENE103:pLoF | GENE103 | pLoF | 0.007 | 0.00673795 | above | above |
+
+Calls use unrounded values.
 
 ## See the tail plot
 

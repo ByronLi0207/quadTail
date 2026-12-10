@@ -12,13 +12,14 @@ check_review_cli <- function() {
     stdout <- file.path(work, "stdout")
     stderr <- file.path(work, "stderr")
 
-    run_args <- function(args, locale = "C") {
+    run_cli <- function(args) {
         system2(file.path(R.home("bin"), "Rscript"),
-                c("--vanilla", shQuote(c(script, "--review", args))),
+                c("--vanilla", shQuote(c(script, args))),
                 stdout = stdout, stderr = stderr,
                 env = c(paste0("R_LIBS=", shQuote(paste(.libPaths(), collapse = .Platform$path.sep))),
-                        paste0("LC_ALL=", locale)))
+                        "LC_ALL=C"))
     }
+    run_args <- function(args) run_cli(c("--review", args))
     run <- function(output, flags = character()) run_args(c(flags, batch, tails, output))
     write_utf8 <- function(lines, path) writeLines(enc2utf8(lines), path, useBytes = TRUE)
     slash <- function(path) chartr("\\", "/", path)
@@ -124,6 +125,62 @@ check_review_cli <- function() {
               subnormal$p_upper < .Machine$double.xmin, subnormal$review_cutoff == 0.05)
     stopifnot("Markdown omits absent SKAT fields for a plain batch" = run(markdown, "--markdown") == 0L,
               "| test_id | Upper p | New call |" %in% readLines(markdown, encoding = "UTF-8"))
+
+    write_utf8(bom(c(
+        "test_id,statistic,weights,df,gene,mask,old_p_value,model,phenotype_unit",
+        "0001,30,1,2,GENE01,pLoF,3e-7,LDL_C ~ age_years,mg/dL",
+        "",
+        "0002,24,1,2,GENE02,pLoF,2.5e-6,LDL_C ~ age_years,mg/dL",
+        "0003,10,1,2,GENE03,pLoF,0.006,LDL_C ~ age_years,mg/dL"
+    )), batch)
+    stopifnot("the batch command generates the tail CSV" = run_cli(batch) == 0L,
+              file.copy(stdout, tails, overwrite = TRUE))
+    stopifnot("all three tests meet the default batch cutoff" = run(report) == 0L,
+              all(read_report(report)$review_result == "at or below cutoff"))
+    stopifnot("review accepts the original scan cutoff after the paths" =
+                  run_args(c(batch, tails, report, "--cutoff", "2.5e-6")) == 0L)
+    fixed <- read_report(report)
+    summary <- readLines(stdout)
+    # A single unit weight with df = 2 has the ordinary chi-square survival.
+    reference <- stats::pchisq(c(30, 24, 10), df = 2, lower.tail = FALSE)
+    stopifnot(
+        identical(fixed$test_id, c("0001", "0002", "0003")),
+        max(abs(fixed$p_upper / reference - 1)) < 1e-12,
+        identical(fixed$review_result, c("at or below cutoff", "above cutoff", "above cutoff")),
+        all(fixed$review_cutoff == 0.05 / 20000), !"review_alpha" %in% names(fixed),
+        grepl("1 at or below cutoff, 2 above cutoff, 0 need review (cutoff 2.5e-6)",
+              summary[1L], fixed = TRUE),
+        identical(slash(summary[2L]), paste("Wrote", slash(report)))
+    )
+    stopifnot("Markdown accepts the same cutoff" =
+                  run(markdown, c("--cutoff", "2.5e-6", "--markdown")) == 0L)
+    table <- readLines(markdown, encoding = "UTF-8")
+    changed <- table[startsWith(table, "| 0002 |")]
+    stopifnot(
+        any(grepl("cutoff 2.5e-6", table, fixed = TRUE)),
+        !any(grepl("Review alpha", table, fixed = TRUE)),
+        "old p equal to cutoff qualifies while the new interval is above" =
+            identical(endsWith(changed, "| at or below | above |"), TRUE)
+    )
+
+    stopifnot("one is a valid probability cutoff" = run(report, c("--cutoff", "1")) == 0L,
+              all(read_report(report)$review_result == "at or below cutoff"))
+    precise_cutoff <- "2.500000012345678e-6"
+    stopifnot("CSV preserves the supplied cutoff precision" =
+                  run(report, c("--cutoff", precise_cutoff)) == 0L &&
+                  all(read_report(report)$review_cutoff == as.numeric(precise_cutoff)))
+    for (value in c("", "0", "-0.1", "1.001", "Inf", "1e-400", "0,01", "bad")) {
+        stopifnot(run_args(c(batch, tails, bad_output, "--cutoff", value)) == 1L,
+                  !file.exists(bad_output),
+                  any(grepl("--cutoff", readLines(stderr), fixed = TRUE)))
+    }
+    stopifnot("a cutoff requires a value" = run_args(c(batch, tails, bad_output, "--cutoff")) == 1L,
+              !file.exists(bad_output), any(grepl("--cutoff", readLines(stderr), fixed = TRUE)),
+              "a cutoff can be supplied once" =
+                  run(bad_output, c("--cutoff", "0.1", "--cutoff", "0.2")) == 1L,
+              !file.exists(bad_output), any(grepl("only once", readLines(stderr), fixed = TRUE)))
+    stopifnot("review help describes the fixed cutoff" = run_args("--help") == 0L,
+              any(grepl("--cutoff", readLines(stdout), fixed = TRUE)))
 }
 
 check_review_cli()
