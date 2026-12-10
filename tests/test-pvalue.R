@@ -20,3 +20,21 @@ stopifnot(identical(quad_pvalue(c(-1, 0, Inf), 2), c(1, 1, 0)),
 warned <- tryCatch({ quad_pvalue(600, c(2.9, 3), 2, max_terms = 4); FALSE },
                    warning = function(w) TRUE)
 stopifnot(warned)
+
+# A wide interval still has a finite log midpoint. Here the mass bound is
+# 1/2 and the first term underflows on the probability scale.
+wide_mass_log <- suppressWarnings(quad_pvalue(10000, c(1, 2), 2, log.p = TRUE,
+                                             max_terms = 1, method = "mass"))
+wide_mass <- suppressWarnings(quad_pvalue(10000, c(1, 2), 2,
+                                         max_terms = 1, method = "mass"))
+stopifnot(isTRUE(all.equal(wide_mass_log, log(0.25), tolerance = 1e-12)),
+          isTRUE(all.equal(wide_mass, 0.25, tolerance = 1e-12)))
+
+# With the joint bound, the midpoint itself underflows on the probability
+# scale. The first term is negligible, so the log midpoint is log(upper/2).
+wide_joint <- quad_tail(10000, c(1, 2), 2, max_terms = 1)
+wide_joint_log <- suppressWarnings(quad_pvalue(10000, c(1, 2), 2, log.p = TRUE,
+                                              max_terms = 1))
+stopifnot(is.finite(wide_joint_log),
+          abs(wide_joint_log - (wide_joint$log_upper - log(2))) < 1e-12,
+          suppressWarnings(quad_pvalue(10000, c(1, 2), 2, max_terms = 1)) == 0)

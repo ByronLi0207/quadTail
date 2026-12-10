@@ -11,7 +11,9 @@ The example is Q = 2.9χ²₂ + 3χ²₂, which has a closed form (black line). 
 ## Install
 
 ```r
-# install.packages("remotes")
+if (!requireNamespace("remotes", quietly = TRUE)) {
+    install.packages("remotes", repos = "https://cloud.r-project.org")
+}
 remotes::install_github("ByronLi0207/quadTail")
 ```
 
@@ -30,12 +32,12 @@ quad_pvalue(30, weights = c(3, 2, 1))
 quad_pvalue(600, weights = c(2.9, 3), df = 2)
 #> [1] 1.081716e-42
 
-# when the probability is below the smallest double, ask for its log
+# keep the result on the log scale to avoid underflow
 quad_pvalue(6000, weights = c(2.9, 3), df = 2, log.p = TRUE)
 #> [1] -996.5988
 ```
 
-`quad_pvalue()` warns if the requested relative error (`rel_tol`, default 1e-8) was not reached. `quad_tail()` returns the details behind each value:
+`quad_pvalue()` returns the midpoint of the probability interval. It warns if the requested relative error (`rel_tol`, default 1e-8) was not reached. `quad_tail()` returns the bounds and status.
 
 ```r
 quad_tail(c(600, 6000), weights = c(2.9, 3), df = 2)[, c("q", "log_lower", "log_upper", "terms", "status")]
@@ -52,14 +54,15 @@ quad_tail(c(600, 6000), weights = c(2.9, 3), df = 2)[, c("q", "log_lower", "log_
 | `split` | the interval comes from bounds that leave out a very small weight |
 | `numeric_limit` | the threshold is outside the range the series can be evaluated at |
 
-See `?quad_tail` for all arguments and columns.
+See `?quadTail::quad_tail` for all arguments and columns.
 
 ## Batch score tests from CSV
 
-The installed package includes a script for a file of tests. With [examples/score-tests.csv](examples/score-tests.csv) saved as `score-tests.csv`:
+This example downloads [the sample CSV](examples/score-tests.csv) and runs the installed script.
 
 ```sh
-Rscript "$(Rscript -e 'cat(system.file("scripts", "quad-tail-batch.R", package = "quadTail"))')" score-tests.csv
+curl -fsSLo score-tests.csv https://raw.githubusercontent.com/ByronLi0207/quadTail/main/examples/score-tests.csv
+Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' score-tests.csv
 ```
 
 ```csv
@@ -69,7 +72,9 @@ Rscript "$(Rscript -e 'cat(system.file("scripts", "quad-tail-batch.R", package =
 "chr3_311000_366000",0,-996.598802618338,-996.598802618052,converged,TRUE,FALSE
 ```
 
-Use one test per line in a UTF-8 CSV with columns `test_id`, `statistic`, `weights` and optional `df`. Column names are case-insensitive. Separate weights or degrees of freedom with semicolons inside a field. Use one `df` or one per weight. If the column is absent, all degrees of freedom are 1. Put fields with thousands separators in double quotes, as in `"6,000"`.
+Use one test per line in a UTF-8 CSV with columns `test_id`, `statistic`, `weights` and optional `df`. A UTF-8 BOM and blank lines are allowed. Header capitalization and surrounding spaces are ignored. Extra named columns are allowed.
+
+Separate weights or degrees of freedom with semicolons inside a field. Use one `df` or one per weight. Omit the `df` column to use 1 for every weight. Fill every required cell and every `df` cell when that column is present. Put fields with thousands separators in double quotes, as in `"6,000"`.
 
 Output goes to standard output in input order. `p_upper` is the probability-scale upper endpoint and can underflow to zero. Use `log_upper` for small tails and check `tolerance_met` and `precision_limited` before using an endpoint.
 
@@ -87,7 +92,11 @@ Output goes to standard output in input order. `p_upper` is the probability-scal
 
 ## Tests
 
+Clone the source repository to run its tests.
+
 ```sh
+git clone https://github.com/ByronLi0207/quadTail.git
+cd quadTail
 make test check
 ```
 

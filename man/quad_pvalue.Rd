@@ -9,8 +9,7 @@ quad_pvalue(q, weights, df = 1, log.p = FALSE, ...)
   \item{weights}{Numeric vector of strictly positive weights.}
   \item{df}{Degrees of freedom, one value for all weights or one per weight.}
   \item{log.p}{If \code{TRUE}, return the natural log of the probability.
-  Use this when the probability is below the smallest double, about
-  \eqn{10^{-308}}.}
+  Use this when the probability would underflow.}
   \item{...}{Further arguments passed to \code{\link{quad_tail}}, such as
   \code{rel_tol} and \code{max_terms}.}
 }

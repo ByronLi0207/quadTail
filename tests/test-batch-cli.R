@@ -21,7 +21,7 @@ csv <- paste(c(
     " StAtIsTiC , WEIGHTS , TEST_ID , Df, Export",
     '25.5,3;2.5,"0001, ""replicate""",2;2,screen A',
     " \t ",
-    '"6,000",2.9;3,0002,2,screen B',
+    '"6,000",2.9;3,0002,2,',
     '"1,220","1,200;1,200",0003,1;3,screen C',
     "1e11,1,range-limit,1,screen D"
 ), collapse = "\r\n")
@@ -58,6 +58,33 @@ default_df <- read.csv(text = run$output)
 stopifnot(abs(default_df$log_upper - pchisq(6, 2, lower.tail = FALSE,
                                            log.p = TRUE)) < 1e-12)
 
+run <- run_batch(paste(c(
+    "test_id,statistic,weights,df",
+    "0001,25.5,3;2.5,2",
+    "0002,12,2;2,1",
+    "0003,18,3;2.5,2;4",
+    "0004,40,3;2.5,2",
+    "0005,0,3;2.5,2"
+), collapse = "\n"))
+stopifnot(run$status == 0L, !length(run$errors))
+out <- read.csv(text = run$output, colClasses = c(test_id = "character"))
+scalar <- rbind(
+    quadTail::quad_tail(25.5, c(3, 2.5), 2),
+    quadTail::quad_tail(12, c(2, 2)),
+    quadTail::quad_tail(18, c(3, 2.5), c(2, 4)),
+    quadTail::quad_tail(40, c(3, 2.5), 2),
+    quadTail::quad_tail(0, c(3, 2.5), 2)
+)
+stopifnot(
+    identical(out$test_id, c("0001", "0002", "0003", "0004", "0005")),
+    isTRUE(all.equal(out$p_upper, exp(scalar$log_upper), tolerance = 1e-12)),
+    isTRUE(all.equal(out$log_lower, scalar$log_lower, tolerance = 1e-12)),
+    isTRUE(all.equal(out$log_upper, scalar$log_upper, tolerance = 1e-12)),
+    identical(out$status, scalar$status),
+    identical(out$tolerance_met, scalar$tolerance_met),
+    identical(out$precision_limited, scalar$precision_limited)
+)
+
 expect_error <- function(lines, location, explanation) {
     run <- run_batch(paste(lines, collapse = "\n"))
     stopifnot(run$status != 0L, !length(run$output), length(run$errors) == 1L,
@@ -77,7 +104,13 @@ expect_error(c(header, "", 'a,"12,34",2'),
 expect_error(c(header, 'a,10,"2"extra'),
              "line 2, column 3", "malformed CSV")
 expect_error(c(header, "a,10,2;"),
-             "line 2, column 'weights'", "invalid number")
+             "line 2, column 'weights'", "remove the extra semicolon")
+expect_error(c(header, "a,10,3", "", "b,12,"),
+             "line 4, column 'weights'", "missing value. Enter a number")
+expect_error(c(header, "a,NA,3"),
+             "line 2, column 'statistic'", "missing value. Enter a number")
+expect_error(c(paste0(header, ",df"), "a,10,3,N/A"),
+             "line 2, column 'df'", "missing value. Enter a number")
 expect_error(c(header, "a,10,0"),
              "line 2, column 'weights'", "positive")
 expect_error(c(paste0(header, ",df"), "a,10,1;2,1;2;3"),

@@ -27,6 +27,12 @@ csv_numbers <- function(field, line, column, positive_vector = FALSE) {
         items <- head(strsplit(paste0(field, ";end"), ";", fixed = TRUE)[[1L]], -1L)
     }
     items <- trimws(items)
+    missing <- toupper(items) %in% c("", "NA", "N/A")
+    if (any(missing)) {
+        detail <- if (length(items) == 1L) "Enter a number." else
+            "Fill each item or remove the extra semicolon."
+        csv_error(line, column, paste("missing value.", detail))
+    }
     decimal <- "(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\\.[0-9]*)?|\\.[0-9]+"
     pattern <- paste0("^[+-]?(?:", decimal, ")(?:[eE][+-]?[0-9]+)?$")
     if (any(!grepl(pattern, items, perl = TRUE))) {
@@ -67,6 +73,7 @@ batch_csv <- function(path) {
     if (length(required)) csv_error(header_line, required[1L], "missing required column")
     if (length(lines) == 1L) csv_error(header_line + 1L, 1L, "expected at least one test")
 
+    has_df <- "df" %in% header
     rows <- lapply(lines[-1L], function(line) {
         fields <- csv_fields(records[line], line)
         width <- length(fields)
@@ -78,22 +85,44 @@ batch_csv <- function(path) {
         id <- fields[["test_id"]]
         if (!nzchar(trimws(id))) csv_error(line, "test_id", "test ID is empty")
         statistic <- csv_numbers(fields[["statistic"]], line, "statistic")
-        weights <- csv_numbers(fields[["weights"]], line, "weights", positive_vector = TRUE)
+        weights_field <- fields[["weights"]]
+        weights <- csv_numbers(weights_field, line, "weights", positive_vector = TRUE)
+        df_field <- "1"
         df <- 1
-        if ("df" %in% header) {
-            df <- csv_numbers(fields[["df"]], line, "df", positive_vector = TRUE)
+        if (has_df) {
+            df_field <- fields[["df"]]
+            df <- csv_numbers(df_field, line, "df", positive_vector = TRUE)
             if (!(length(df) %in% c(1L, length(weights)))) {
                 csv_error(line, "df", "expected one value or one per weight")
             }
         }
 
-        tail <- quadTail::quad_tail(statistic, weights, df)
-        data.frame(test_id = id, p_upper = exp(tail$log_upper),
-                   log_lower = tail$log_lower, log_upper = tail$log_upper,
-                   status = tail$status, tolerance_met = tail$tolerance_met,
-                   precision_limited = tail$precision_limited)
+        # Key by validated text to avoid rounding distinct numbers to the
+        # same printed value. Neither numeric field can contain a pipe.
+        list(id = id, statistic = statistic, weights = weights, df = df,
+             key = paste(weights_field, df_field, sep = "|"))
     })
-    utils::write.table(do.call(rbind, rows), stdout(), sep = ",", row.names = FALSE,
+
+    test_id <- vapply(rows, `[[`, "", "id")
+    statistic <- vapply(rows, `[[`, 0, "statistic")
+    keys <- vapply(rows, `[[`, "", "key")
+    groups <- split(seq_along(rows), match(keys, keys))
+    count <- length(rows)
+    log_lower <- log_upper <- numeric(count)
+    status <- character(count)
+    tolerance_met <- precision_limited <- logical(count)
+    for (i in groups) {
+        config <- rows[[i[1L]]]
+        tail <- quadTail::quad_tail(statistic[i], config$weights, config$df)
+        log_lower[i] <- tail$log_lower
+        log_upper[i] <- tail$log_upper
+        status[i] <- tail$status
+        tolerance_met[i] <- tail$tolerance_met
+        precision_limited[i] <- tail$precision_limited
+    }
+    result <- data.frame(test_id, p_upper = exp(log_upper), log_lower, log_upper,
+                         status, tolerance_met, precision_limited)
+    utils::write.table(result, stdout(), sep = ",", row.names = FALSE,
                        quote = 1L, qmethod = "double")
 }
 
