@@ -1,7 +1,8 @@
 script <- system.file("scripts", "quad-tail-batch.R", package = "quadTail")
 stopifnot("batch command is installed" = nzchar(script))
 
-run_batch <- function(csv = NULL, args = character(), locale = NULL) {
+run_batch <- function(csv = NULL, args = character(), locale = NULL,
+                      launcher = shQuote(script)) {
     input <- tempfile("score tests ", fileext = ".csv")
     output <- tempfile()
     errors <- tempfile()
@@ -12,7 +13,7 @@ run_batch <- function(csv = NULL, args = character(), locale = NULL) {
     }
     status <- system2(
         file.path(R.home("bin"), "Rscript"),
-        c("--vanilla", shQuote(script), shQuote(args)),
+        c("--vanilla", launcher, shQuote(args)),
         stdout = output, stderr = errors,
         env = c(paste0("R_LIBS=", shQuote(paste(.libPaths(), collapse = .Platform$path.sep))),
                 if (!is.null(locale)) paste0("LC_ALL=", shQuote(locale)))
@@ -218,6 +219,15 @@ stopifnot(run$status == 0L, !length(run$errors),
           all(vapply(c("INPUT.csv", "test_id", "statistic", "weights", "df",
                        "--max-terms N", "--details"),
                      grepl, logical(1), x = help, fixed = TRUE)))
+
+launcher <- sub("^Usage: Rscript --vanilla ", "", run$output[1L])
+launcher <- sub(" \\[.*$", "", launcher)
+from_usage <- run_batch("test_id,statistic,weights\nfrom-help,0,1\n", launcher = launcher)
+stopifnot(
+    "the help command runs with just the installed package" =
+        from_usage$status == 0L && !length(from_usage$errors),
+    read.csv(text = from_usage$output)$p_upper == 1
+)
 
 wide_csv <- '\ufeff Test_ID , STATISTIC , Weights , DF , export\r\n\r\nwide,"10,000",1;10;100,1,review\r\n'
 run <- run_batch(wide_csv)

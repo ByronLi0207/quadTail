@@ -169,8 +169,10 @@ batch_csv <- function(path, max_terms, details) {
     invisible(numeric_count)
 }
 
-batch_usage <- paste("Usage: Rscript --vanilla quad-tail-batch.R",
-                     "[--max-terms N] [--details] INPUT.csv")
+batch_usage <- paste(
+    "Usage: Rscript --vanilla -e \"source(system.file('scripts', 'quad-tail-batch.R',",
+    "package = 'quadTail', mustWork = TRUE))\" [--max-terms N] [--details] INPUT.csv"
+)
 
 batch_args <- function(args) {
     path <- max_terms <- NULL

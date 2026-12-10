@@ -40,6 +40,7 @@ Run the R calls after `library(quadTail)`. Run the CSV command after installatio
 | Keep a tiny p-value on the log scale | `quad_pvalue(6000, weights = c(2.9, 3), df = 2, log.p = TRUE)` | [R examples](docs/details.md#get-a-p-value-in-r) |
 | Read the bounds and status | `quad_tail(c(600, 6000), weights = c(2.9, 3), df = 2)` | [Bounds and status](docs/details.md#read-the-bounds-and-status) |
 | Run the sample CSV | `curl -fsSL -o quadtail-sample.csv https://raw.githubusercontent.com/ByronLi0207/quadTail/main/examples/score-tests.csv && Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' quadtail-sample.csv` | [CSV format and output](docs/details.md#run-score-tests-from-a-csv) |
+| Compare SAT coaching effects across trials | See the data and commands in the case study | [SAT coaching trials](docs/case-sat-coaching.md) |
 | Check an exponential tail against a log cutoff | `source(system.file("examples", "decision-rule.R", package = "quadTail", mustWork = TRUE)); interval_decision(quad_tail(6000, 3, df = 2), log_alpha = -400 * log(10))` | [Certified decisions](docs/details.md#certified-decisions) |
 
 ## Inputs
