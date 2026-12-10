@@ -28,7 +28,8 @@ quad_weights(kernel = NULL, design = NULL, null_design = NULL, tol = NULL)
   freedom per returned weight. Keep the statistic and kernel on the same
   scale. This projection applies to a homoskedastic linear null model.
 
-  A QR decomposition of the rescaled covariate columns handles redundant
+  If the covariates include a nonzero constant column, the other columns
+  are centered before rescaling. A QR decomposition handles redundant
   columns using the default rank tolerance of \code{qr()}. For a supplied
   kernel, the function diagonalizes \eqn{PKP} in residual coordinates. For
   a supplied design, it squares the singular values of \eqn{PG}.

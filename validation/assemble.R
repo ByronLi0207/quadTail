@@ -1,4 +1,12 @@
 source("validation/common.R")
+work <- Sys.getenv("QUADTAIL_WORK", ".work")
+environment_files <- file.path(work, c("environment-r.txt", "environment-python.txt"))
+missing_environment <- environment_files[!file.exists(environment_files)]
+if (length(missing_environment)) {
+    stop("Missing environment files: ",
+         paste(missing_environment, collapse = ", "),
+         ". Run validation/run.sh to regenerate them.", call. = FALSE)
+}
 reference <- read_reference_grid()
 byte_columns <- c(q_used_binary64 = "character", weights_used_binary64 = "character",
                   df_used_binary64 = "character", rel_tol_used_binary64 = "character")
@@ -90,8 +98,7 @@ paired <- do.call(rbind, lapply(setdiff(native_methods, "joint"), function(other
 }))
 write_numeric_csv(paired, "validation/paired_work.csv")
 
-files <- c("validation/environment-r.txt", "validation/environment-python.txt")
-writeLines(unlist(lapply(files[file.exists(files)], readLines), use.names = FALSE),
+writeLines(unlist(lapply(environment_files, readLines), use.names = FALSE),
            "validation/environment.txt")
 cat(sprintf("%d independent reference points; minimum log10 p %.6f\n",
             nrow(reference), min(reference$log10_reference)))

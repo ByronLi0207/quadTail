@@ -16,7 +16,8 @@ quad_tail(q, weights, df = 1, rel_tol = 1e-8, max_terms = 5000L,
   and one.}
   \item{max_terms}{Positive integer smaller than
   \code{.Machine$integer.max}. The maximum number of included mixture
-  terms at each threshold.}
+  terms per series evaluation. A split can use several evaluations at
+  one threshold, so its reported term count can exceed this limit.}
   \item{method}{Stopping rule. \code{"joint"} uses the threshold and
   omitted count in a joint exponential bound and takes the minimum with
   \code{"mass"}. \code{"mass"} bounds the omitted mixture mass, using
@@ -77,9 +78,9 @@ quad_tail(q, weights, df = 1, rel_tol = 1e-8, max_terms = 5000L,
   Two values of \eqn{t} are tried. If either bound improves on the series
   interval the status becomes \code{"split"}, and \code{tolerance_met}
   reports whether the final width meets \code{rel_tol}. The rule applies
-  again to \eqn{R}, up to three levels. Each series evaluation has its own
-  budget of \code{max_terms}. Finite thresholds at or below zero give probability one,
-  as does \code{-Inf}. The threshold \code{Inf} gives probability zero.
+  again to \eqn{R}, up to three levels. Finite thresholds at or below zero
+  give probability one, as does \code{-Inf}. The threshold \code{Inf} gives
+  probability zero.
 
   The primary interval and \code{tolerance_met} describe truncation.
   The return value additionally contains a widened interval and a

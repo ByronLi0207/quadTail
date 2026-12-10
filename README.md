@@ -31,29 +31,14 @@ Use `quad_tail()` to see the interval and whether the requested tolerance was me
 
 ## More commands
 
-The batch commands below run from the root of a local clone after the R package is installed.
-The guide also shows how to run the installed script from any directory.
+Run the R calls after `library(quadTail)`. Run the CSV command in a shell after installation.
 
 | Task | Command | Guide |
 | --- | --- | --- |
-| Get a p-value far into the tail | `quad_pvalue(600, weights = c(2.9, 3), df = 2)` | [R examples](docs/details.md#get-a-p-value-in-r) |
 | Keep a tiny p-value on the log scale | `quad_pvalue(6000, weights = c(2.9, 3), df = 2, log.p = TRUE)` | [R examples](docs/details.md#get-a-p-value-in-r) |
-| Read the bounds at a given truncation tolerance | `quad_tail(c(600, 6000), weights = c(2.9, 3), df = 2, rel_tol = 1e-8)` | [Bounds and status](docs/details.md#read-the-bounds-and-status) |
-| Look up the R arguments and return values | `?quadTail::quad_tail` | [Bounds and status](docs/details.md#read-the-bounds-and-status) |
-| Download the sample CSV | `curl -fsSLo score-tests.csv https://raw.githubusercontent.com/ByronLi0207/quadTail/main/examples/score-tests.csv` | [Sample download](docs/details.md#run-score-tests-from-a-csv) |
-| Run score tests from a CSV | `Rscript --vanilla inst/scripts/quad-tail-batch.R examples/score-tests.csv` | [CSV output](docs/details.md#run-score-tests-from-a-csv) |
-| Create a CSV that hits the numerical limit | `printf '%s\n' 'test_id,statistic,weights' 'no_resolution,15,1e-10;1e-9;1e-8;1;2;3' > no-resolution.csv` | [Example input](docs/details.md#see-what-happens-at-the-numerical-limit) |
-| Check the batch result at the numerical limit | `Rscript --vanilla inst/scripts/quad-tail-batch.R no-resolution.csv` | [Batch output and exit codes](docs/details.md#see-what-happens-at-the-numerical-limit) |
-| See the R warning at the numerical limit | `quad_pvalue(15, c(1e-10, 1e-9, 1e-8, 1, 2, 3))` | [R warning](docs/details.md#see-what-happens-at-the-numerical-limit) |
-| List the batch options | `Rscript --vanilla inst/scripts/quad-tail-batch.R --help` | [Batch options](docs/details.md#see-the-batch-options) |
-| Show how many terms were used | `Rscript --vanilla inst/scripts/quad-tail-batch.R --details examples/score-tests.csv` | [Batch options](docs/details.md#see-the-batch-options) |
-| Retry with a larger term budget | `Rscript --vanilla inst/scripts/quad-tail-batch.R --max-terms 10000 --details wide-spectrum.csv` | [Wide spectrum example](docs/details.md#raise-the-term-budget) |
-| Convert genotypes to weights and get a p-value | `quad_weights(design = g, null_design = x)` | [Genotype example](docs/details.md#get-p-values-from-genotypes) |
-| Install into a local R library | `make install` | [Local install](docs/details.md#local-install-and-return-values) |
-| Check a cutoff on the log scale | `interval_decision(quad_tail(6000, 3, df = 2), log_alpha = -400 * log(10))` | [Certified decisions](docs/details.md#certified-decisions) |
-| View the fixed-input demo | Open `docs/index.html` in a browser | [Plot and demo](docs/details.md#see-the-tail-plot) |
-| Check the source package | `make` | [Test setup](docs/details.md#run-the-tests) |
-| Rebuild the validation results | `make all` | [Reproduction steps](docs/details.md#reproduction) |
+| Read the bounds and status | `quad_tail(c(600, 6000), weights = c(2.9, 3), df = 2)` | [Bounds and status](docs/details.md#read-the-bounds-and-status) |
+| Run the sample CSV | `curl -fsSLo score-tests.csv https://raw.githubusercontent.com/ByronLi0207/quadTail/main/examples/score-tests.csv && Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' score-tests.csv` | [CSV format and output](docs/details.md#run-score-tests-from-a-csv) |
+| Check a cutoff on the log scale | `source(system.file("examples", "decision-rule.R", package = "quadTail", mustWork = TRUE)); interval_decision(quad_tail(6000, 3, df = 2), log_alpha = -400 * log(10))` | [Certified decisions](docs/details.md#certified-decisions) |
 
 ## Inputs
 
@@ -73,8 +58,7 @@ The guide also shows how to run the installed script from any directory.
 
 ## Tests
 
-From a local clone, run `make test check`.
-This runs the R test scripts and checks the source package.
+From a local clone, run `make check` to check the source package and run its R tests.
 
 ## Method and data
 

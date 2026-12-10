@@ -77,7 +77,7 @@ def record(method, scope, elapsed, repetitions, jobs, hits):
         "method": method, "timing_scope": scope, "queries_per_workload": len(jobs),
         "workload_repetitions": repetitions, "median_workload_elapsed_ms": elapsed,
         "median_ms_per_query": elapsed / len(jobs),
-        "queries_with_observed_relative_error_at_most_1e8": hits,
+        "queries_with_observed_relative_error_at_most_1e-8": hits,
     }
 
 

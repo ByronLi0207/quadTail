@@ -238,7 +238,9 @@ def main():
     packages = ("gx2", "mpmath", "numpy", "python-flint", "scipy")
     versions += [f"{pkg}={version(pkg)}" for pkg in packages]
     versions.append(f"BACH={BACH_COMMIT if executable is not None else 'unavailable'}")
-    (HERE / "environment-python.txt").write_text("\n".join(versions) + "\n", encoding="ascii")
+    work = Path(os.environ.get("QUADTAIL_WORK", HERE.parent / ".work"))
+    work.mkdir(parents=True, exist_ok=True)
+    (work / "environment-python.txt").write_text("\n".join(versions) + "\n", encoding="ascii")
 
 
 if __name__ == "__main__":

@@ -35,6 +35,15 @@ quad_weights <- function(kernel = NULL, design = NULL, null_design = NULL, tol =
     }
 
     if (!is.null(null_design)) {
+        column_bounds <- apply(null_design, 2L, range)
+        constant <- column_bounds[1L, ] == column_bounds[2L, ]
+        if (any(constant & column_bounds[1L, ] != 0)) {
+            # With an intercept, shifting covariates preserves their span.
+            # Use a midpoint to keep the differences in range.
+            offset <- column_bounds[1L, ] / 2 + column_bounds[2L, ] / 2
+            offset[constant] <- 0
+            null_design <- sweep(null_design, 2L, offset, "-")
+        }
         column_scale <- apply(abs(null_design), 2L, max)
         column_scale[column_scale == 0] <- 1
         fit <- qr(sweep(null_design, 2L, column_scale, "/"))

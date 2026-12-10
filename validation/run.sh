@@ -4,6 +4,7 @@ set -eu
 repo=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$repo"
 work=${QUADTAIL_WORK:-"$repo/.work"}
+export QUADTAIL_WORK="$work"
 scratch=${QUADTAIL_VALIDATION_TMP:-"$work/tmp"}
 mkdir -p "$scratch"
 export TMPDIR
@@ -39,4 +40,5 @@ Rscript --vanilla validation/sweep_r.R
 "$python" validation/sweep_external.py
 Rscript --vanilla validation/sweep_report.R
 "$python" validation/workload_latency.py
+"$python" validation/test_workload_latency.py
 Rscript --vanilla validation/plot_performance.R

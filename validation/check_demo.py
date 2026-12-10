@@ -40,6 +40,12 @@ def local_links(page, root):
     return resolved
 
 
+def verify_certified_decisions_link(page):
+    link = page.get_by_role("link", name="the package details", exact=True)
+    expected = "https://github.com/ByronLi0207/quadTail/blob/main/docs/details.md#certified-decisions"
+    assert link.evaluate("(link) => link.href") == expected, "Broken Certified decisions link"
+
+
 def verify_layout(page, width):
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), width
     chart = page.locator("#chart")
@@ -189,6 +195,7 @@ def inspect_demo(page, docs, assets):
     url = (docs / "index.html").as_uri()
     page.set_viewport_size({"width": 1600, "height": 1200})
     page.goto(url)
+    verify_certified_decisions_link(page)
     verify_reference_curve(page)
     verify_layout(page, 1600)
     if assets:

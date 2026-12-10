@@ -1,4 +1,4 @@
-method,timing_scope,queries_per_workload,workload_repetitions,median_workload_elapsed_ms,median_ms_per_query,queries_with_observed_relative_error_at_most_1e8
+method,timing_scope,queries_per_workload,workload_repetitions,median_workload_elapsed_ms,median_ms_per_query,queries_with_observed_relative_error_at_most_1e-8
 joint,fresh_process,3,3,136.2537919994793,45.4179306664931,3
 joint,warmed_in_process,3,11,42.999999999999986,14.333333333333329,3
 mass,fresh_process,3,3,140.5255420031608,46.841847334386934,3

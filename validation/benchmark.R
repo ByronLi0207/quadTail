@@ -174,5 +174,7 @@ version_lines <- vapply(versions, function(pkg) {
     }
     paste(pkg, version, sep = "=")
 }, "")
+work <- Sys.getenv("QUADTAIL_WORK", ".work")
+dir.create(work, recursive = TRUE, showWarnings = FALSE)
 writeLines(c(paste0("R=", getRversion()), paste0("platform=", R.version$platform),
-             version_lines), "validation/environment-r.txt")
+             version_lines), file.path(work, "environment-r.txt"))

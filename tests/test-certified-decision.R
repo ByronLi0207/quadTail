@@ -3,6 +3,18 @@ if (!exists("interval_decision", mode = "function")) {
     source(system.file("examples", "decision-rule.R", package = "quadTail", mustWork = TRUE))
 }
 
+# Run the README cutoff command in a fresh session when testing the checkout.
+if (file.exists("README.md")) {
+    row <- grep("docs/details.md#certified-decisions", readLines("README.md"),
+                value = TRUE, fixed = TRUE)
+    stopifnot(length(row) == 1L)
+    command <- strsplit(row, "`", fixed = TRUE)[[1L]][2L]
+    output <- system2("Rscript", c("--vanilla", "-e",
+                                   shQuote(paste("library(quadTail);", command))),
+                      stdout = TRUE)
+    stopifnot(identical(output, '[1] "reject"'))
+}
+
 # These diagnostic upper endpoints previously yielded rejection.
 near_tie <- quad_tail(1, c(1, 240), 2)
 near_one <- quad_tail(2, c(1, 50), c(2, 40))

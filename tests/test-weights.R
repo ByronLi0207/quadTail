@@ -12,6 +12,21 @@ kernel_weights <- quad_weights(kernel = tcrossprod(design), null_design = null_d
 stopifnot(isTRUE(all.equal(weights, expected, tolerance = 1e-13)),
           isTRUE(all.equal(kernel_weights, expected, tolerance = 1e-13)))
 
+# The alternating column has centered sum of squares 3. Its cross product
+# with the centered time index is 3, and that index has sum of squares 143.
+time <- 20 * (0:11)
+time_design <- cbind(time / 20, rep(0:1, 6))
+time_weight <- 3 - 9 / 143
+for (covariates in list(cbind(1, time), cbind(1.8e9 + time, 1))) {
+    stopifnot(large_offset_covariate =
+                  isTRUE(all.equal(quad_weights(design = time_design, null_design = covariates),
+                                   time_weight, tolerance = 1e-13)),
+              large_offset_kernel =
+                  isTRUE(all.equal(quad_weights(kernel = tcrossprod(time_design),
+                                                null_design = covariates),
+                                   time_weight, tolerance = 1e-13)))
+}
+
 # Integrate the exponential polar-radius tail for two independent normals.
 # The normalized residual is (1, -1, -2, 2), giving squared scores 4 and 16.
 statistic <- 20

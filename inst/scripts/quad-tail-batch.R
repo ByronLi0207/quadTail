@@ -138,7 +138,26 @@ batch_csv <- function(path, max_terms, details) {
     if (details) result$terms <- terms
     utils::write.table(result, stdout(), sep = ",", row.names = FALSE,
                        quote = 1L, qmethod = "double")
-    invisible(sum(unresolved))
+    numeric_count <- sum(unresolved)
+    missed <- which(!tolerance_met)
+    if (length(missed)) {
+        affected <- split(lines[-1L][missed], status[missed])
+        locations <- vapply(affected, function(line) {
+            label <- if (length(line) == 1L) "line" else "lines"
+            paste(label, paste(line, collapse = ", "))
+        }, "")
+        columns <- if (has_df) "'statistic', 'weights' and 'df'" else "'statistic' and 'weights'"
+        advice <- c(
+            paste0("Review input columns ", columns, ". Check the log bounds before using p_upper."),
+            if ("term_limit" %in% names(affected)) "Try a higher --max-terms for term_limit rows.",
+            if (numeric_count) paste0("No p-value for ", numeric_count,
+                                      " test(s). Try a method with higher precision for numeric_limit rows.")
+        )
+        message("Warning: ", path, ": ", length(missed), " test(s) missed the truncation target (",
+                paste(names(locations), "at", locations, collapse = ", "), "). ",
+                paste(advice, collapse = " "))
+    }
+    invisible(numeric_count)
 }
 
 batch_usage <- paste("Usage: Rscript --vanilla quad-tail-batch.R",
@@ -193,7 +212,5 @@ unresolved <- tryCatch({
     quit(save = "no", status = 1L)
 })
 if (unresolved > 0L) {
-    message("No p-value for ", unresolved,
-            " test(s). See rows with status numeric_limit in the CSV output.")
     quit(save = "no", status = 2L)
 }

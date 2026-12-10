@@ -20,6 +20,31 @@ run_batch <- function(csv = NULL, args = character()) {
          input = input)
 }
 
+# A split that tightens only the lower bound must not pass without a warning.
+missed_targets <- run_batch(paste(c(
+    "test_id,statistic,weights,df",
+    "near_rank1,80,1e-17;1,2",
+    "",
+    "wide,10000,1;10;100,1",
+    "at_support,0,1e-17;1,2"
+), collapse = "\n"), "--details")
+stopifnot(
+    "batch summarizes rows that miss the target" = length(missed_targets$errors) == 1L,
+    missed_targets$status == 0L,
+    grepl(missed_targets$input, missed_targets$errors, fixed = TRUE),
+    grepl("2 test(s) missed", missed_targets$errors, fixed = TRUE),
+    grepl("split at line 2", missed_targets$errors, fixed = TRUE),
+    grepl("term_limit at line 4", missed_targets$errors, fixed = TRUE),
+    grepl("'statistic', 'weights' and 'df'", missed_targets$errors, fixed = TRUE)
+)
+out <- read.csv(text = missed_targets$output)
+stopifnot(
+    identical(out$test_id, c("near_rank1", "wide", "at_support")),
+    identical(out$tolerance_met, c(FALSE, FALSE, TRUE)),
+    out$status[1L] == "split", out$terms[1L] == 1L,
+    out$log_lower[1L] == -40, out$log_upper[1L] == 0, out$p_upper[1L] == 1
+)
+
 csv <- paste(c(
     "\ufeff  ",
     " StAtIsTiC , WEIGHTS , TEST_ID , Df, Export",
@@ -33,8 +58,10 @@ run <- run_batch(csv)
 stopifnot(
     run$status == 2L,
     length(run$errors) == 1L,
+    grepl(run$input, run$errors, fixed = TRUE),
+    grepl("numeric_limit at line 7", run$errors, fixed = TRUE),
     grepl("No p-value for 1 test", run$errors, fixed = TRUE),
-    grepl("numeric_limit", run$errors, fixed = TRUE)
+    grepl("higher precision", run$errors, fixed = TRUE)
 )
 out <- read.csv(text = run$output, colClasses = c(test_id = "character"))
 stopifnot(
@@ -140,7 +167,9 @@ stopifnot(run$status == 0L, !length(run$errors),
 
 wide_csv <- '\ufeff Test_ID , STATISTIC , Weights , DF , export\r\n\r\nwide,"10,000",1;10;100,1,review\r\n'
 run <- run_batch(wide_csv)
-stopifnot(run$status == 0L, !length(run$errors))
+stopifnot(run$status == 0L, length(run$errors) == 1L,
+          grepl("term_limit at line 3", run$errors, fixed = TRUE),
+          grepl("--max-terms", run$errors, fixed = TRUE))
 default <- read.csv(text = run$output)
 stopifnot(identical(names(default), c("test_id", "p_upper", "log_lower", "log_upper",
                                      "status", "tolerance_met", "precision_limited")),
