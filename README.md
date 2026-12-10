@@ -98,12 +98,33 @@ No p-value for 1 test(s). See rows with status numeric_limit in the CSV output.
 
 In R, `quad_pvalue(15, c(1e-10, 1e-9, 1e-8, 1, 2, 3))` prints `[1] NA` and warns that the numerical limit was reached.
 
-If any row has status `numeric_limit`, the script writes the full CSV, prints the diagnostic to standard error and exits with code 2. Usage and input errors exit with code 1. Other results exit with code 0. The batch command takes one file path. Prefix a path that starts with `-` with `./`.
+If any row has status `numeric_limit`, the script writes the full CSV, prints the diagnostic to standard error and exits with code 2. Usage and input errors exit with code 1. Other results exit with code 0. Pass `--help` in place of the CSV path to list the inputs and options. Add `--details` to include the `terms` column. Prefix a path that starts with `-` with `./`.
+
+## Genotypes to p-values
+
+Run from the root of a local clone. The synthetic data use a Gaussian null model with an intercept, age and known residual variance 1. The two linked variants produce a zero eigenvalue that `quad_weights()` drops. Each retained weight has one degree of freedom.
+
+```sh
+Rscript --vanilla -e '
+d <- read.csv("examples/genotype-score.csv")
+x <- model.matrix(~ age, d)
+g <- as.matrix(d[c("snp1", "snp2", "snp3")])
+r <- lm.fit(x, d$trait)$residuals
+q <- sum(crossprod(g, r)^2) / 1
+w <- quadTail::quad_weights(design = g, null_design = x)
+write.csv(data.frame(test_id = "region_1", log_p = quadTail::quad_pvalue(q, w, log.p = TRUE),
+                     statistic = q, weights = paste(w, collapse = ";"), df = 1), row.names = FALSE)'
+```
+
+```csv
+"test_id","log_p","statistic","weights","df"
+"region_1",-1.92035063105068,8.98652759925984,"3.53143823323306;1.1284641556701",1
+```
 
 ## Limits
 
 - Positive weights and central chi-squares only. Differences of chi-squares and noncentral terms are not covered.
-- Large weight ratios can require more terms. If `status` is `term_limit`, rerun in R with a larger `max_terms`.
+- For the CSV row `wide_spectrum,10000,1;10;100,1`, the default budget gives `term_limit` with probability endpoints about 425-fold apart. Add `--max-terms 10000` to reach convergence in 7846 terms.
 
 ## More
 

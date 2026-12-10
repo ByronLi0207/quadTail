@@ -1,22 +1,23 @@
 script <- system.file("scripts", "quad-tail-batch.R", package = "quadTail")
 stopifnot("batch command is installed" = nzchar(script))
 
-run_batch <- function(csv = NULL, arg = NULL) {
+run_batch <- function(csv = NULL, args = character()) {
     input <- tempfile("score tests ", fileext = ".csv")
     output <- tempfile()
     errors <- tempfile()
     on.exit(unlink(c(input, output, errors)))
     if (!is.null(csv)) {
         writeBin(charToRaw(enc2utf8(csv)), input)
-        arg <- input
+        args <- c(args, input)
     }
     status <- system2(
         file.path(R.home("bin"), "Rscript"),
-        c("--vanilla", shQuote(script), shQuote(arg)),
+        c("--vanilla", shQuote(script), shQuote(args)),
         stdout = output, stderr = errors,
         env = paste0("R_LIBS=", shQuote(paste(.libPaths(), collapse = .Platform$path.sep)))
     )
-    list(status = status, output = readLines(output), errors = readLines(errors))
+    list(status = status, output = readLines(output), errors = readLines(errors),
+         input = input)
 }
 
 csv <- paste(c(
@@ -96,7 +97,8 @@ stopifnot(
 
 expect_error <- function(lines, location, explanation) {
     run <- run_batch(paste(lines, collapse = "\n"))
-    stopifnot(run$status != 0L, !length(run$output), length(run$errors) == 1L,
+    stopifnot(run$status == 1L, !length(run$output), length(run$errors) == 1L,
+              grepl(run$input, run$errors, fixed = TRUE),
               grepl(location, run$errors, fixed = TRUE),
               grepl(explanation, run$errors, fixed = TRUE))
 }
@@ -105,7 +107,7 @@ header <- "test_id,statistic,weights"
 expect_error(c("", "test_id,statistic", "a,10"),
              "line 2, column 'weights'", "required")
 expect_error(c(header, "a,10,3", "", "b,2"),
-             "line 4, column 'weights'", "missing field")
+             "line 4, column 'weights'", "Supply a field for each header column")
 expect_error(c(header, "a,1,200,3"),
              "line 2, column 4", "fields containing commas")
 expect_error(c(header, "", 'a,"12,34",2'),
@@ -127,9 +129,35 @@ expect_error(c(paste0(header, ",df"), "a,10,1;2,1;2;3"),
 expect_error(c(paste0(header, ",WEIGHTS"), "a,10,1,2"),
              "line 1, column 4", "duplicate")
 expect_error(c(header, "a,1e-400,2"),
-             "line 2, column 'statistic'", "outside the double-precision range")
+             "line 2, column 'statistic'", "Check the exponent")
 
-run <- run_batch(arg = "--help")
-stopifnot(run$status == 1L, !length(run$output), length(run$errors) == 1L,
-          grepl("Expected a CSV file path", run$errors, fixed = TRUE),
-          grepl("INPUT.csv", run$errors, fixed = TRUE))
+run <- run_batch(args = "--help")
+help <- paste(run$output, collapse = "\n")
+stopifnot(run$status == 0L, !length(run$errors),
+          all(vapply(c("INPUT.csv", "test_id", "statistic", "weights", "df",
+                       "--max-terms N", "--details"),
+                     grepl, logical(1), x = help, fixed = TRUE)))
+
+wide_csv <- '\ufeff Test_ID , STATISTIC , Weights , DF , export\r\n\r\nwide,"10,000",1;10;100,1,review\r\n'
+run <- run_batch(wide_csv)
+stopifnot(run$status == 0L, !length(run$errors))
+default <- read.csv(text = run$output)
+stopifnot(identical(names(default), c("test_id", "p_upper", "log_lower", "log_upper",
+                                     "status", "tolerance_met", "precision_limited")),
+          default$test_id == "wide", default$status == "term_limit",
+          default$log_upper - default$log_lower > log(400))
+
+run <- run_batch(wide_csv, c("--max-terms", "10000", "--details"))
+stopifnot(run$status == 0L, !length(run$errors))
+retried <- read.csv(text = run$output)
+stopifnot(identical(names(retried), c(names(default), "terms")),
+          retried$test_id == "wide", retried$status == "converged",
+          retried$tolerance_met, retried$terms > 5000L, retried$terms < 10000L,
+          retried$log_upper - retried$log_lower < 1e-8)
+
+for (args in list("--max-terms", c("--max-terms", "0"),
+                  c("--max-terms", "2.5"), c("--max-terms", "2147483647"))) {
+    run <- run_batch(wide_csv, args)
+    stopifnot(run$status == 1L, !length(run$output), length(run$errors) == 1L,
+              grepl("--max-terms", run$errors, fixed = TRUE))
+}

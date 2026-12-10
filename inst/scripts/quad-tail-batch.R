@@ -41,15 +41,15 @@ csv_numbers <- function(field, line, column, positive_vector = FALSE) {
     values <- as.numeric(gsub(",", "", items, fixed = TRUE))
     nonzero <- grepl("[1-9]", sub("[eE].*$", "", items))
     if (any(!is.finite(values) | (values == 0 & nonzero))) {
-        csv_error(line, column, "number is outside the double-precision range")
+        csv_error(line, column, "number is outside the double-precision range. Check the exponent.")
     }
     if (positive_vector && any(values <= 0)) {
-        csv_error(line, column, "values must be positive")
+        csv_error(line, column, "values must be positive. Enter numbers greater than zero.")
     }
     values
 }
 
-batch_csv <- function(path) {
+batch_csv <- function(path, max_terms, details) {
     records <- withCallingHandlers(readLines(path, encoding = "UTF-8"),
         warning = function(w) {
             prefix <- sub("%s.*$", "", gettext("incomplete final line found on '%s'", domain = "R"))
@@ -58,32 +58,39 @@ batch_csv <- function(path) {
         }
     )
     invalid <- match(FALSE, validUTF8(records), nomatch = 0L)
-    if (invalid) csv_error(invalid, 1L, "expected UTF-8 text")
+    if (invalid) csv_error(invalid, 1L, "expected UTF-8 text. Save the file as UTF-8 CSV.")
     lines <- which(nzchar(trimws(records)))
-    if (!length(lines)) csv_error(1L, 1L, "expected a CSV header")
+    if (!length(lines)) csv_error(1L, 1L, "add a header with test_id, statistic and weights.")
 
     header_line <- lines[1L]
     header <- trimws(csv_fields(records[header_line], header_line))
     header <- chartr("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", header)
     empty <- match("", header, nomatch = 0L)
-    if (empty) csv_error(header_line, empty, "column name is empty")
+    if (empty) csv_error(header_line, empty, "column name is empty. Give each column a name.")
     duplicate <- anyDuplicated(header)
-    if (duplicate) csv_error(header_line, duplicate, paste("duplicate column name", header[duplicate]))
+    if (duplicate) {
+        csv_error(header_line, duplicate, paste0("duplicate column name '", header[duplicate],
+                  "'. Rename or remove the duplicate column."))
+    }
     required <- setdiff(c("test_id", "statistic", "weights"), header)
-    if (length(required)) csv_error(header_line, required[1L], "missing required column")
-    if (length(lines) == 1L) csv_error(header_line + 1L, 1L, "expected at least one test")
+    if (length(required)) {
+        csv_error(header_line, required[1L], "missing required column. Add it to the header and every row.")
+    }
+    if (length(lines) == 1L) csv_error(header_line + 1L, 1L, "add at least one test below the header.")
 
     has_df <- "df" %in% header
     rows <- lapply(lines[-1L], function(line) {
         fields <- csv_fields(records[line], line)
         width <- length(fields)
-        if (width < length(header)) csv_error(line, header[width + 1L], "missing field")
+        if (width < length(header)) {
+            csv_error(line, header[width + 1L], "missing field. Supply a field for each header column.")
+        }
         if (width > length(header)) {
             csv_error(line, length(header) + 1L, "extra field. Use quotes around fields containing commas.")
         }
         names(fields) <- header
         id <- fields[["test_id"]]
-        if (!nzchar(trimws(id))) csv_error(line, "test_id", "test ID is empty")
+        if (!nzchar(trimws(id))) csv_error(line, "test_id", "test ID is empty. Enter an ID for the test.")
         statistic <- csv_numbers(fields[["statistic"]], line, "statistic")
         weights_field <- fields[["weights"]]
         weights <- csv_numbers(weights_field, line, "weights", positive_vector = TRUE)
@@ -93,7 +100,7 @@ batch_csv <- function(path) {
             df_field <- fields[["df"]]
             df <- csv_numbers(df_field, line, "df", positive_vector = TRUE)
             if (!(length(df) %in% c(1L, length(weights)))) {
-                csv_error(line, "df", "expected one value or one per weight")
+                csv_error(line, "df", "expected one value or one per weight. Correct the semicolon-separated list.")
             }
         }
 
@@ -111,34 +118,78 @@ batch_csv <- function(path) {
     log_lower <- log_upper <- numeric(count)
     status <- character(count)
     tolerance_met <- precision_limited <- logical(count)
+    if (details) terms <- integer(count)
+    if (is.null(max_terms)) max_terms <- formals(quadTail::quad_tail)$max_terms
     for (i in groups) {
         config <- rows[[i[1L]]]
-        tail <- quadTail::quad_tail(statistic[i], config$weights, config$df)
+        tail <- quadTail::quad_tail(statistic[i], config$weights, config$df, max_terms = max_terms)
         log_lower[i] <- tail$log_lower
         log_upper[i] <- tail$log_upper
         status[i] <- tail$status
         tolerance_met[i] <- tail$tolerance_met
         precision_limited[i] <- tail$precision_limited
+        if (details) terms[i] <- tail$terms
     }
     unresolved <- status == "numeric_limit"
     p_upper <- exp(log_upper)
     p_upper[unresolved] <- NA_real_
     result <- data.frame(test_id, p_upper, log_lower, log_upper,
                          status, tolerance_met, precision_limited)
+    if (details) result$terms <- terms
     utils::write.table(result, stdout(), sep = ",", row.names = FALSE,
                        quote = 1L, qmethod = "double")
     invisible(sum(unresolved))
 }
 
-args <- commandArgs(trailingOnly = TRUE)
-unresolved <- tryCatch({
-    if (length(args) != 1L || !nzchar(args[1L]) || startsWith(args[1L], "-")) {
-        stop("Expected a CSV file path. Usage: Rscript --vanilla quad-tail-batch.R INPUT.csv",
-             call. = FALSE)
+batch_usage <- paste("Usage: Rscript --vanilla quad-tail-batch.R",
+                     "[--max-terms N] [--details] INPUT.csv")
+
+batch_args <- function(args) {
+    path <- max_terms <- NULL
+    details <- FALSE
+    while (length(args)) {
+        arg <- args[1L]
+        args <- args[-1L]
+        if (arg == "--max-terms") {
+            if (!is.null(max_terms)) stop("Use --max-terms only once.", call. = FALSE)
+            n <- if (length(args) && grepl("^[0-9]+$", args[1L])) as.numeric(args[1L]) else 0
+            if (n < 1 || n >= .Machine$integer.max) {
+                stop("--max-terms needs an integer from 1 through 2147483646.", call. = FALSE)
+            }
+            max_terms <- as.integer(n)
+            args <- args[-1L]
+        } else if (arg == "--details") {
+            details <- TRUE
+        } else if (is.null(path) && nzchar(arg) && !startsWith(arg, "-")) {
+            path <- arg
+        } else {
+            stop("Expected one CSV file path. ", batch_usage, call. = FALSE)
+        }
     }
-    batch_csv(args[1L])
+    if (is.null(path)) stop("Expected a CSV file path. ", batch_usage, call. = FALSE)
+    list(path = path, max_terms = max_terms, details = details)
+}
+
+args <- commandArgs(trailingOnly = TRUE)
+if (length(args) == 1L && args %in% c("--help", "-h")) {
+    writeLines(c(batch_usage, "", "Use one test per line in a UTF-8 CSV with these columns.",
+                 "  test_id     Test identifier",
+                 "  statistic   Observed quadratic-form statistic",
+                 "  weights     Positive null distribution weights separated by semicolons",
+                 "  df          Optional positive degrees of freedom separated by semicolons",
+                 "              Use one value or one per weight. Omit the column to use 1.",
+                 "", "Use --max-terms N to raise the series limit for term_limit rows.",
+                 "Use --details to append the reported term count as the terms column."))
+    quit(save = "no", status = 0L)
+}
+path <- NULL
+unresolved <- tryCatch({
+    options <- batch_args(args)
+    path <- options$path
+    batch_csv(path, options$max_terms, options$details)
 }, error = function(e) {
-    message("Error: ", conditionMessage(e))
+    location <- if (is.null(path)) "" else paste0(path, ": ")
+    message("Error: ", location, conditionMessage(e))
     quit(save = "no", status = 1L)
 })
 if (unresolved > 0L) {
