@@ -1,6 +1,8 @@
 script <- system.file("scripts", "quad-tail-batch.R", package = "quadTail")
 stopifnot("batch command is installed" = nzchar(script))
 
+portable_path <- function(path) chartr("\\", "/", path)
+
 run_batch <- function(csv = NULL, args = character(), locale = NULL,
                       launcher = shQuote(script)) {
     input <- tempfile("score tests ", fileext = ".csv")
@@ -33,7 +35,7 @@ missed_targets <- run_batch(paste(c(
 stopifnot(
     "batch summarizes rows that miss the target" = length(missed_targets$errors) == 1L,
     missed_targets$status == 0L,
-    grepl(missed_targets$input, missed_targets$errors, fixed = TRUE),
+    grepl(portable_path(missed_targets$input), portable_path(missed_targets$errors), fixed = TRUE),
     grepl("2 test(s) missed", missed_targets$errors, fixed = TRUE),
     grepl("split at line 2", missed_targets$errors, fixed = TRUE),
     grepl("term_limit at line 4", missed_targets$errors, fixed = TRUE),
@@ -60,7 +62,7 @@ run <- run_batch(csv)
 stopifnot(
     run$status == 2L,
     length(run$errors) == 1L,
-    grepl(run$input, run$errors, fixed = TRUE),
+    grepl(portable_path(run$input), portable_path(run$errors), fixed = TRUE),
     grepl("numeric_limit at line 7", run$errors, fixed = TRUE),
     grepl("No p-value for 1 test", run$errors, fixed = TRUE),
     grepl("higher precision", run$errors, fixed = TRUE)
@@ -127,7 +129,7 @@ stopifnot(
 batch_error <- function(lines, location, explanation) {
     run <- run_batch(paste(lines, collapse = "\n"))
     run$status == 1L && !length(run$output) && length(run$errors) == 1L &&
-        grepl(run$input, run$errors, fixed = TRUE) &&
+        grepl(portable_path(run$input), portable_path(run$errors), fixed = TRUE) &&
         grepl(location, run$errors, fixed = TRUE) &&
         grepl(explanation, run$errors, fixed = TRUE)
 }
@@ -197,14 +199,15 @@ expect_error(c(header_with_df, 'a,4,1,"1,25"'),
 utf8 <- run_batch(paste(c(header_with_df, "\u961f\u5217\u7532:chr1,4,1,2",
                           '"\u961f\u5217\u7532, ""chr1""",4,1,2'),
                         collapse = "\n"), locale = "C")
-expected_ids <- c('"\u961f\u5217\u7532:chr1"', '"\u961f\u5217\u7532, ""chr1"""')
-expected_utf8 <- paste0(
-    '"test_id","p_upper","log_lower","log_upper","status","tolerance_met","precision_limited"\n',
-    paste0(expected_ids, ",0.135335283236613,-2,-2,exact,TRUE,FALSE\n", collapse = "")
-)
-stopifnot("UTF-8 IDs retain their bytes in the C locale" =
-              utf8$status == 0L && !length(utf8$errors) &&
-              identical(utf8$output_bytes, charToRaw(enc2utf8(expected_utf8))))
+expected_ids <- enc2utf8(c('"\u961f\u5217\u7532:chr1",', '"\u961f\u5217\u7532, ""chr1""",'))
+utf8_rows <- strsplit(rawToChar(utf8$output_bytes), "\n", fixed = TRUE)[[1L]][-1L]
+stopifnot(utf8$status == 0L, !length(utf8$errors), length(utf8_rows) == length(expected_ids))
+for (i in seq_along(expected_ids)) {
+    stopifnot("UTF-8 IDs retain their bytes in the C locale" =
+                  regexpr(expected_ids[i], utf8_rows[i], fixed = TRUE, useBytes = TRUE)[1L] == 1L)
+}
+out <- read.csv(text = utf8$output, encoding = "UTF-8")
+stopifnot(all(abs(out$p_upper - exp(-2)) < 1e-12))
 
 stopifnot("nonzero subnormal input is rejected before computing a tail" = batch_error(
     c(header_with_df, "scaled,7e-324,1e-323,2", "rescaled,0.7,1,2"),

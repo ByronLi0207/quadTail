@@ -89,6 +89,9 @@ check_review_cli <- function() {
         identical(rows[3L], "| 0001&#124;A | GENE01 | pLoF | 1e-13 | 0 | at or below | at or below |"),
         identical(rows[4L], "| 0005 | GENE05 | pLoF | 0.5 | 0.00247875 | above | review needed |"),
         identical(rows[7L], "| 0003 | GENE03 | pLoF |  |  |  | review needed |"),
+        "only definite calls are compared" = any(endsWith(table, "0 of 2 comparable calls changed.")),
+        "the report defines its upper bound" =
+            any(startsWith(table, "Upper p is the upper bound of the p-value interval.")),
         "run metadata appears once above the table" =
             sum(grepl("LDL_C ~ age_years", table, fixed = TRUE)) == 1L &&
             sum(grepl("mg/dL", table, fixed = TRUE)) == 1L &&
@@ -158,6 +161,7 @@ check_review_cli <- function() {
     changed <- table[startsWith(table, "| 0002 |")]
     stopifnot(
         any(grepl("cutoff 2.5e-6", table, fixed = TRUE)),
+        any(endsWith(table, "1 of 3 comparable calls changed.")),
         !any(grepl("Review alpha", table, fixed = TRUE)),
         "old p equal to cutoff qualifies while the new interval is above" =
             identical(endsWith(changed, "| at or below | above |"), TRUE)

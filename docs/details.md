@@ -186,7 +186,7 @@ Use the `skat-input.csv` and `skat-tail.csv` files from the commands above. Add 
 Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' --review --markdown skat-input.csv skat-tail.csv skat-review.md
 ```
 
-Review: 1 at or below cutoff, 1 above cutoff, 0 need review (cutoff 0.025). Review alpha 0.05.
+Review: 1 at or below cutoff, 1 above cutoff, 0 need review (cutoff 0.025). Review alpha 0.05. 0 of 2 comparable calls changed.
 
 **Model** ldl_c_mg_dl ~ age_years + sex
 
@@ -197,13 +197,17 @@ Review: 1 at or below cutoff, 1 above cutoff, 0 need review (cutoff 0.025). Revi
 | SYN01:LDL_C_mg_dL:GENE001:pLoF_missense | GENE001 | pLoF_missense | 0.00360935 | 0.00360935 | at or below | at or below |
 | SYN01:LDL_C_mg_dL:GENE002:pLoF_missense | GENE002 | pLoF_missense | 0.627626 | 0.627626 | above | above |
 
-The old call uses the reported old p-value. The new call uses the interval and its status. Calls use unrounded values. See `log_upper` in the CSV if the upper p-value underflows to zero.
+Upper p is the upper bound of the p-value interval. Calls use unrounded values.
+
+The old call uses the reported old p-value. The new call uses the interval and its status. The change count covers rows with a valid old p-value and a definite new call. See `log_upper` in the CSV if the upper p-value underflows to zero.
 
 ### Review at the original scan cutoff
 
+From the root of a local clone, run these commands with quadTail installed. The [example batch](../examples/skat-review-batch.csv) contains three synthetic LDL-C test summaries with illustrative old p-values.
+
 A scan with 20,000 planned tests at a Bonferroni alpha of 0.05 uses a p-value cutoff of `2.5e-6`. Pass that cutoff directly when you review a subset. The value must be greater than zero and at most one. Both calls use the same cutoff. The CSV records it in `review_cutoff`. The `review_alpha` column appears when the review calculates the cutoff from the input row count.
 
-From the root of a local clone, run these commands with quadTail installed. The [example batch](../examples/skat-review-batch.csv) contains three synthetic LDL-C test summaries with illustrative old p-values.
+For a matching archived scan, put its IDs and p-values in `test_id` and `old_p_value`, keep the exported statistics and weights, and use the archived cutoff with `--cutoff`.
 
 ```sh
 Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' examples/skat-review-batch.csv > review-tail.csv
@@ -211,11 +215,10 @@ Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package
 ```
 
 ```text
-Review: 1 at or below cutoff, 2 above cutoff, 0 need review (cutoff 2.5e-6).
 Wrote review-handoff.md
 ```
 
-Review: 1 at or below cutoff, 2 above cutoff, 0 need review (cutoff 2.5e-6).
+Review: 1 at or below cutoff, 2 above cutoff, 0 need review (cutoff 2.5e-6). 1 of 3 comparable calls changed.
 
 **Model** ldl_c_mg_dl ~ age_years + sex
 
@@ -227,7 +230,7 @@ Review: 1 at or below cutoff, 2 above cutoff, 0 need review (cutoff 2.5e-6).
 | SYN02:LDL_C_mg_dL:GENE102:pLoF | GENE102 | pLoF | 2e-06 | 6.14421e-06 | at or below | above |
 | SYN02:LDL_C_mg_dL:GENE103:pLoF | GENE103 | pLoF | 0.007 | 0.00673795 | above | above |
 
-Calls use unrounded values.
+Upper p is the upper bound of the p-value interval. Calls use unrounded values.
 
 ## See the tail plot
 

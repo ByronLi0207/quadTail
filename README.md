@@ -31,7 +31,7 @@ Use `quad_tail()` to see the interval and whether the truncation target was met.
 
 ## More commands
 
-Run the R calls after `library(quadTail)`. Run the sample CSV command after installation, in a shell with `curl` and `Rscript`. Run the SKAT and SAT commands from the root of a local clone with quadTail installed. The SKAT export also needs SKAT.
+Run the R calls after `library(quadTail)`. Run the sample CSV command after installation, in a shell with `curl` and `Rscript`. Run the SKAT export, cutoff review, and SAT commands from the root of a local clone with quadTail installed. The SKAT export also needs SKAT.
 
 | Task | Command | Guide |
 | --- | --- | --- |

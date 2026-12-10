@@ -49,13 +49,18 @@ review_markdown <- function(path, data, summary) {
         }
     }
 
+    data$review_result <- sub(" cutoff$", "", data$review_result)
     if ("old_p_value" %in% names(data)) {
         old_p <- data$old_p_value
         known <- !is.na(old_p) & old_p >= 0 & old_p <= 1
         data$old_call <- rep(NA_character_, nrow(data))
         data$old_call[known] <- ifelse(old_p[known] <= data$review_cutoff[1L], "at or below", "above")
+        comparable <- known & data$review_result != "review needed"
+        if (any(comparable)) {
+            changed <- sum(data$old_call[comparable] != data$review_result[comparable])
+            summary <- paste(summary, sprintf("%d of %d comparable calls changed.", changed, sum(comparable)))
+        }
     }
-    data$review_result <- sub(" cutoff$", "", data$review_result)
     labels <- c(test_id = "test_id", gene = "gene", mask = "mask", old_p_value = "Old p",
                 p_upper = "Upper p", old_call = "Old call", review_result = "New call")
     data <- workflow_nonempty_columns(data[intersect(names(labels), names(data))])
@@ -67,8 +72,11 @@ review_markdown <- function(path, data, summary) {
     row <- function(value) paste0("| ", paste(escape(value), collapse = " | "), " |")
     body <- vapply(seq_len(nrow(data)), function(i) row(unlist(data[i, ], use.names = FALSE)), "")
     table <- c(row(labels[names(data)]), row(rep("---", ncol(data))), body)
-    workflow_write_lines(path, c("# Tail review", "", summary, "", context, table, "",
-                                 "Calls use unrounded values."))
+    note <- "Calls use unrounded values."
+    if ("p_upper" %in% names(data)) {
+        note <- paste("Upper p is the upper bound of the p-value interval.", note)
+    }
+    workflow_write_lines(path, c("# Tail review", "", summary, "", context, table, "", note))
 }
 
 review_command <- function(args) {
