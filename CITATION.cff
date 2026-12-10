@@ -1,9 +1,0 @@
-cff-version: 1.2.0
-message: "If you use this software, please cite it as follows."
-title: "quadTail: Log Upper Tails of Positive Weighted Chi-Square Sums"
-type: software
-authors:
-  - name: ByronLi0207
-license: MIT
-version: 0.1.4
-repository-code: "https://github.com/ByronLi0207/quadTail"

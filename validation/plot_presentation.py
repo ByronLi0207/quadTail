@@ -1,4 +1,4 @@
-"""Render the README figure and cover from validation/demo_parity.csv."""
+"""Render the README figure from validation/demo_parity.csv."""
 
 import csv
 import math
@@ -43,18 +43,7 @@ def render(rows, path, height):
             relative_errors.append(f"{name} {error:.2g}")
             if error < target:
                 matched.append(name)
-    title = (
-        f"At q = 600, a 1e-12 absolute target leaves the tail estimate {gap:.0f} orders too high."
-        if len(matched) == len(methods)
-        else f"At q = 600, the closed-form upper tail is {math.exp(float(row['log_reference'])):.3g}."
-    )
-    fig, ax = new_figure(
-        title,
-        r"Upper-tail probability $P(Q > q)$ for $Q = 2.9 \chi^2_2 + 3 \chi^2_2$ with independent terms.",
-        height_px=height, title_chars=47, subtitle_chars=100,
-    )
-    for text in fig.texts[:2]:
-        text.set_fontsize(17)
+    fig, ax = new_figure("", "", height_px=height)
     box = ax.get_position()
     ax.set_position((box.x0, box.y0 + 0.085, box.width, box.height - 0.085))
     style_axes(ax, grid_axis="y")
@@ -92,14 +81,7 @@ def render(rows, path, height):
                 xytext=(10, 5), textcoords="offset points",
                 fontsize=10.5, color=COLORS["ink"], family=SANS)
 
-    finish(
-        fig,
-        note="At q = 600, observed relative errors were " + ", ".join(relative_errors) + ".",
-        source=SOURCE,
-        credit="ByronLi0207/quadTail",
-        path=path,
-        footer_size=10,
-    )
+    finish(fig, note=None, source=None, credit=None, path=path)
 
 
 def main():
@@ -107,9 +89,8 @@ def main():
         rows = [row for row in csv.DictReader(handle)
                 if row["method"] == "joint" and int(row["max_terms"]) == 5000
                 and float(row["q"]) <= 900]
-    for file, height in (("hero.png", 960), ("cover.png", 1200)):
-        render(rows, ROOT / "docs" / file, height)
-    print("Rendered docs/hero.png and docs/cover.png using the shared figure template.")
+    render(rows, ROOT / "docs" / "hero.png", 800)
+    print("Rendered docs/hero.png.")
 
 
 if __name__ == "__main__":

@@ -1,1 +1,2 @@
+export(quad_pvalue)
 export(quad_tail)
