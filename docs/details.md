@@ -53,15 +53,11 @@ See `?quadTail::quad_tail` for all arguments and columns.
 
 ## Run score tests from a CSV
 
-Run this example in a POSIX shell with `mktemp`, `curl`, and `Rscript`. It downloads [the sample CSV](../examples/score-tests.csv) to a temporary file, runs the installed script, and removes the download.
+Run this example after installation, in a shell with `curl` and `Rscript`. It saves [the sample CSV](../examples/score-tests.csv) as `quadtail-sample.csv` in the current folder and runs the installed script on it.
 
 ```sh
-(
-    sample=$(mktemp "${TMPDIR:-/tmp}/quadTail.XXXXXX") &&
-    trap 'rm -f "$sample"' 0 &&
-    curl -fsSL -o "$sample" https://raw.githubusercontent.com/ByronLi0207/quadTail/main/examples/score-tests.csv &&
-    Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' "$sample"
-)
+curl -fsSL -o quadtail-sample.csv https://raw.githubusercontent.com/ByronLi0207/quadTail/main/examples/score-tests.csv
+Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' quadtail-sample.csv
 ```
 
 ```csv

@@ -33,13 +33,13 @@ Use `quad_tail()` to see the interval and whether the truncation target was met.
 
 ## More commands
 
-Run the R calls after `library(quadTail)`. Run the CSV command after installation in a POSIX shell with `mktemp`, `curl`, and `Rscript`.
+Run the R calls after `library(quadTail)`. Run the CSV command after installation, in a shell with `curl` and `Rscript`.
 
 | Task | Command | Guide |
 | --- | --- | --- |
 | Keep a tiny p-value on the log scale | `quad_pvalue(6000, weights = c(2.9, 3), df = 2, log.p = TRUE)` | [R examples](docs/details.md#get-a-p-value-in-r) |
 | Read the bounds and status | `quad_tail(c(600, 6000), weights = c(2.9, 3), df = 2)` | [Bounds and status](docs/details.md#read-the-bounds-and-status) |
-| Run the sample CSV | `(sample=$(mktemp "${TMPDIR:-/tmp}/quadTail.XXXXXX") && trap 'rm -f "$sample"' 0 && curl -fsSL -o "$sample" https://raw.githubusercontent.com/ByronLi0207/quadTail/main/examples/score-tests.csv && Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' "$sample")` | [CSV format and output](docs/details.md#run-score-tests-from-a-csv) |
+| Run the sample CSV | `curl -fsSL -o quadtail-sample.csv https://raw.githubusercontent.com/ByronLi0207/quadTail/main/examples/score-tests.csv && Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' quadtail-sample.csv` | [CSV format and output](docs/details.md#run-score-tests-from-a-csv) |
 | Check an exponential tail against a log cutoff | `source(system.file("examples", "decision-rule.R", package = "quadTail", mustWork = TRUE)); interval_decision(quad_tail(6000, 3, df = 2), log_alpha = -400 * log(10))` | [Certified decisions](docs/details.md#certified-decisions) |
 
 ## Inputs
