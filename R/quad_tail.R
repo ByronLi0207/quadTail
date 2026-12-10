@@ -10,24 +10,24 @@ quad_tail <- function(q, weights, df = 1, rel_tol = 1e-8,
     ord <- order(weights)
     w <- weights[ord]
     shape <- rep_len(df, length(w))[ord] / 2
-    normal_shapes <- all(shape >= .Machine$double.xmin)
+    normal_parameters <- w[1L] >= .Machine$double.xmin && all(shape >= .Machine$double.xmin)
     groups <- cumsum(c(TRUE, w[-1L] != w[-length(w)]))
     if (anyDuplicated(groups)) {
         shape <- as.numeric(rowsum(shape, groups, reorder = FALSE))
         w <- unique(w)
     }
-    pooled_tail(q, w, shape, normal_shapes, rel_tol, max_terms, method, 0L)
+    pooled_tail(q, w, shape, normal_parameters, rel_tol, max_terms, method, 0L)
 }
 
 # Evaluate distinct increasing weights with their pooled half-degrees of
 # freedom, then try the split bounds on rows that the series left open.
-pooled_tail <- function(q, w, shape, normal_shapes, rel_tol, max_terms, method, depth) {
-    result <- series_tail(q, w, shape, normal_shapes, rel_tol, max_terms, method)
-    if (!normal_shapes || !is.finite(sum(shape))) return(result)
+pooled_tail <- function(q, w, shape, normal_parameters, rel_tol, max_terms, method, depth) {
+    result <- series_tail(q, w, shape, normal_parameters, rel_tol, max_terms, method)
+    if (!normal_parameters || !is.finite(sum(shape))) return(result)
     split_bounds(result, q, w, shape, rel_tol, max_terms, method, depth)
 }
 
-series_tail <- function(q, w, shape, normal_shapes, rel_tol, max_terms, method) {
+series_tail <- function(q, w, shape, normal_parameters, rel_tol, max_terms, method) {
     r <- sum(shape)
     # One scale with total shape one is an exponential variable, however the
     # degrees of freedom were entered.
@@ -55,8 +55,9 @@ series_tail <- function(q, w, shape, normal_shapes, rel_tol, max_terms, method) 
     result$log_guard_upper[at_support] <- result$log_upper[at_support]
     result$roundoff_certified[at_support] <- TRUE
 
-    target <- which(!at_support)
-    if (!length(target) || !normal_shapes || !is.finite(r)) return(result)
+    # Rescaling a subnormal input cannot restore digits lost before this call.
+    target <- which(!at_support & q >= .Machine$double.xmin)
+    if (!length(target) || !normal_parameters || !is.finite(r)) return(result)
     b <- w[1L]
     x <- if (b <= .Machine$double.xmax / 2) q[target] / (2 * b) else
         (q[target] / b) / 2
@@ -99,7 +100,7 @@ series_tail <- function(q, w, shape, normal_shapes, rel_tol, max_terms, method) 
 # is the intersection with the series interval.
 split_bounds <- function(result, q, w, shape, rel_tol, max_terms, method, depth) {
     if (length(w) < 2L || depth >= 3L || w[2L] < 16 * w[1L]) return(result)
-    open <- which(!result$tolerance_met & q > 0 & q < Inf &
+    open <- which(!result$tolerance_met & q >= .Machine$double.xmin & q < Inf &
                   result$status %in% c("term_limit", "numeric_limit"))
     if (!length(open)) return(result)
     b <- w[1L]

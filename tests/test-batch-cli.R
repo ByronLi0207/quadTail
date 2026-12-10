@@ -1,7 +1,7 @@
 script <- system.file("scripts", "quad-tail-batch.R", package = "quadTail")
 stopifnot("batch command is installed" = nzchar(script))
 
-run_batch <- function(csv = NULL, args = character()) {
+run_batch <- function(csv = NULL, args = character(), locale = NULL) {
     input <- tempfile("score tests ", fileext = ".csv")
     output <- tempfile()
     errors <- tempfile()
@@ -14,10 +14,11 @@ run_batch <- function(csv = NULL, args = character()) {
         file.path(R.home("bin"), "Rscript"),
         c("--vanilla", shQuote(script), shQuote(args)),
         stdout = output, stderr = errors,
-        env = paste0("R_LIBS=", shQuote(paste(.libPaths(), collapse = .Platform$path.sep)))
+        env = c(paste0("R_LIBS=", shQuote(paste(.libPaths(), collapse = .Platform$path.sep))),
+                if (!is.null(locale)) paste0("LC_ALL=", shQuote(locale)))
     )
     list(status = status, output = readLines(output), errors = readLines(errors),
-         input = input)
+         output_bytes = readBin(output, "raw", file.info(output)$size), input = input)
 }
 
 # A split that tightens only the lower bound must not pass without a warning.
@@ -122,12 +123,16 @@ stopifnot(
     identical(out$precision_limited, scalar$precision_limited)
 )
 
-expect_error <- function(lines, location, explanation) {
+batch_error <- function(lines, location, explanation) {
     run <- run_batch(paste(lines, collapse = "\n"))
-    stopifnot(run$status == 1L, !length(run$output), length(run$errors) == 1L,
-              grepl(run$input, run$errors, fixed = TRUE),
-              grepl(location, run$errors, fixed = TRUE),
-              grepl(explanation, run$errors, fixed = TRUE))
+    run$status == 1L && !length(run$output) && length(run$errors) == 1L &&
+        grepl(run$input, run$errors, fixed = TRUE) &&
+        grepl(location, run$errors, fixed = TRUE) &&
+        grepl(explanation, run$errors, fixed = TRUE)
+}
+
+expect_error <- function(lines, location, explanation) {
+    stopifnot(batch_error(lines, location, explanation))
 }
 
 header <- "test_id,statistic,weights"
@@ -157,6 +162,55 @@ expect_error(c(paste0(header, ",WEIGHTS"), "a,10,1,2"),
              "line 1, column 4", "duplicate")
 expect_error(c(header, "a,1e-400,2"),
              "line 2, column 'statistic'", "Check the exponent")
+
+header_with_df <- paste0(header, ",df")
+grouped <- run_batch(paste(c(
+    header_with_df,
+    'one_digit,"1,250",1250,2',
+    'two_digits,"12,480",1250,2',
+    'three_digits,"+125,000",1250,2',
+    'decimal,"1,250.5",1250,2',
+    'negative,"-1,250",1250,2',
+    'multiple_groups,"1,250,500",1250,2'
+), collapse = "\n"))
+stopifnot("standard thousands grouping is accepted without warnings" =
+              grouped$status == 0L && !length(grouped$errors))
+grouped_tails <- read.csv(text = grouped$output)
+stopifnot("grouped statistics give the expected exponential tails" =
+              isTRUE(all.equal(grouped_tails$log_upper, c(-0.5, -4.992, -50, -0.5002, 0, -500.2),
+                               tolerance = 1e-12)))
+
+stopifnot("thousands groups cannot start with zero" = batch_error(
+    c(header_with_df, 'locale,"0,125",1,2', "decimal,0.125,1,2"),
+    "line 2, column 'statistic'", "decimal point"
+))
+for (number in c("1,2", "1,25", "12,34,567", "1,2500")) {
+    expect_error(c(header_with_df, paste0('a,"', number, '",1,2')),
+                 "line 2, column 'statistic'", "decimal point")
+}
+expect_error(c(header_with_df, 'a,4,"1;00,125",2'),
+             "line 2, column 'weights'", "decimal point")
+expect_error(c(header_with_df, 'a,4,1,"1,25"'),
+             "line 2, column 'df'", "decimal point")
+
+utf8 <- run_batch(paste(c(header_with_df, "\u961f\u5217\u7532:chr1,4,1,2",
+                          '"\u961f\u5217\u7532, ""chr1""",4,1,2'),
+                        collapse = "\n"), locale = "C")
+expected_ids <- c('"\u961f\u5217\u7532:chr1"', '"\u961f\u5217\u7532, ""chr1"""')
+expected_utf8 <- paste0(
+    '"test_id","p_upper","log_lower","log_upper","status","tolerance_met","precision_limited"\n',
+    paste0(expected_ids, ",0.135335283236613,-2,-2,exact,TRUE,FALSE\n", collapse = "")
+)
+stopifnot("UTF-8 IDs retain their bytes in the C locale" =
+              utf8$status == 0L && !length(utf8$errors) &&
+              identical(utf8$output_bytes, charToRaw(enc2utf8(expected_utf8))))
+
+stopifnot("nonzero subnormal input is rejected before computing a tail" = batch_error(
+    c(header_with_df, "scaled,7e-324,1e-323,2", "rescaled,0.7,1,2"),
+    "line 2, column 'statistic'", "Rescale"
+))
+expect_error(c(header, "a,4,1e-323"), "line 2, column 'weights'", "Rescale")
+expect_error(c(header_with_df, "a,4,1,1e-323"), "line 2, column 'df'", "normal")
 
 run <- run_batch(args = "--help")
 help <- paste(run$output, collapse = "\n")

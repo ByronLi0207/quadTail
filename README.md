@@ -4,6 +4,8 @@ Use this R package to recompute very small p-values for score or kernel tests wh
 
 ![Log upper-tail probability against the threshold. quadTail follows the closed-form line down to 1e-64; Farebrother's method with a 1e-12 absolute target flattens near 1e-15.](docs/hero.png)
 
+[Demo page](docs/index.html) (open in a browser from a local clone).
+
 ## Install
 
 ```r
@@ -27,18 +29,18 @@ quad_pvalue(30, weights = c(3, 2, 1))
 
 A statistic of 30 or greater has a probability of about 0.00386 under this null distribution.
 The result is the midpoint of the probability interval.
-Use `quad_tail()` to see the interval and whether the requested tolerance was met.
+Use `quad_tail()` to see the interval and whether the truncation target was met.
 
 ## More commands
 
-Run the R calls after `library(quadTail)`. Run the CSV command in a shell after installation.
+Run the R calls after `library(quadTail)`. Run the CSV command after installation in a POSIX shell with `mktemp`, `curl`, and `Rscript`.
 
 | Task | Command | Guide |
 | --- | --- | --- |
 | Keep a tiny p-value on the log scale | `quad_pvalue(6000, weights = c(2.9, 3), df = 2, log.p = TRUE)` | [R examples](docs/details.md#get-a-p-value-in-r) |
 | Read the bounds and status | `quad_tail(c(600, 6000), weights = c(2.9, 3), df = 2)` | [Bounds and status](docs/details.md#read-the-bounds-and-status) |
-| Run the sample CSV | `curl -fsSLo score-tests.csv https://raw.githubusercontent.com/ByronLi0207/quadTail/main/examples/score-tests.csv && Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' score-tests.csv` | [CSV format and output](docs/details.md#run-score-tests-from-a-csv) |
-| Check a cutoff on the log scale | `source(system.file("examples", "decision-rule.R", package = "quadTail", mustWork = TRUE)); interval_decision(quad_tail(6000, 3, df = 2), log_alpha = -400 * log(10))` | [Certified decisions](docs/details.md#certified-decisions) |
+| Run the sample CSV | `(sample=$(mktemp "${TMPDIR:-/tmp}/quadTail.XXXXXX") && trap 'rm -f "$sample"' 0 && curl -fsSL -o "$sample" https://raw.githubusercontent.com/ByronLi0207/quadTail/main/examples/score-tests.csv && Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' "$sample")` | [CSV format and output](docs/details.md#run-score-tests-from-a-csv) |
+| Check an exponential tail against a log cutoff | `source(system.file("examples", "decision-rule.R", package = "quadTail", mustWork = TRUE)); interval_decision(quad_tail(6000, 3, df = 2), log_alpha = -400 * log(10))` | [Certified decisions](docs/details.md#certified-decisions) |
 
 ## Inputs
 
@@ -46,6 +48,8 @@ Run the R calls after `library(quadTail)`. Run the CSV command in a shell after 
 - Use one degree of freedom per weight by default. Supply one `df` or one per weight.
 - In a UTF-8 CSV, use one row per test and include `test_id`, `statistic`, and `weights`.
 - Separate weights and optional `df` values with semicolons. See the [CSV format](docs/details.md#run-score-tests-from-a-csv).
+- Use a decimal point in CSV numbers. Quote fields with thousands separators, as in `"6,000"`.
+- Change the units of the statistic and all weights together before conversion if a positive input is below the normal double range. See [bounds and status](docs/details.md#read-the-bounds-and-status).
 
 ## Limits
 

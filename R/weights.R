@@ -37,16 +37,34 @@ quad_weights <- function(kernel = NULL, design = NULL, null_design = NULL, tol =
     if (!is.null(null_design)) {
         column_bounds <- apply(null_design, 2L, range)
         constant <- column_bounds[1L, ] == column_bounds[2L, ]
+        # Use a midpoint to keep the differences in range.
+        offset <- column_bounds[1L, ] / 2 + column_bounds[2L, ] / 2
+        offset[constant] <- 0
         if (any(constant & column_bounds[1L, ] != 0)) {
             # With an intercept, shifting covariates preserves their span.
-            # Use a midpoint to keep the differences in range.
-            offset <- column_bounds[1L, ] / 2 + column_bounds[2L, ] / 2
-            offset[constant] <- 0
-            null_design <- sweep(null_design, 2L, offset, "-")
+            fit <- qr(scale_weight_columns(sweep(null_design, 2L, offset, "-")))
+        } else {
+            scaled <- scale_weight_columns(null_design)
+            fit <- qr(scaled)
+            if (fit$rank < min(dim(scaled))) {
+                intercept <- rep(1, n)
+                centered <- scale_weight_columns(sweep(null_design, 2L, offset, "-"))
+                candidate <- qr(cbind(intercept, centered))
+                if (candidate$rank > fit$rank) {
+                    # Check for an intercept at roundoff scale. A large offset
+                    # can hide a direction at the usual QR rank tolerance.
+                    rank_tol <- max(dim(scaled)) * .Machine$double.eps
+                    span <- qr(scaled, tol = rank_tol)
+                    if (candidate$rank > span$rank) {
+                        # Check well-scaled columns on their own when the
+                        # whole span is poorly resolved.
+                        spread <- apply(scaled, 2L, function(column) diff(range(column)))
+                        span <- qr(scaled[, spread > sqrt(rank_tol), drop = FALSE], tol = rank_tol)
+                    }
+                    if (max(abs(qr.resid(span, intercept))) <= rank_tol) fit <- candidate
+                }
+            }
         }
-        column_scale <- apply(abs(null_design), 2L, max)
-        column_scale[column_scale == 0] <- 1
-        fit <- qr(sweep(null_design, 2L, column_scale, "/"))
         if (fit$rank == n) return(numeric())
         if (fit$rank > 0L) {
             # Work in residual coordinates without forming the projector.
@@ -73,6 +91,12 @@ quad_weights <- function(kernel = NULL, design = NULL, null_design = NULL, tol =
              call. = FALSE)
     }
     weights[weights > 0]
+}
+
+scale_weight_columns <- function(x) {
+    column_scale <- apply(abs(x), 2L, max)
+    column_scale[column_scale == 0] <- 1
+    sweep(x, 2L, column_scale, "/")
 }
 
 check_weight_matrix <- function(x, name) {

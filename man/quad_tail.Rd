@@ -60,18 +60,21 @@ quad_tail(q, weights, df = 1, rel_tol = 1e-8, max_terms = 5000L,
   that no series truncation was required, as for equal weights or
   thresholds outside the positive finite support. \code{"numeric_limit"}
   marks a scaling outside the supported numerical domain or a failure to
-  evaluate a log term. For a positive finite threshold the normalized
-  threshold \eqn{q/(2\min_i w_i)} must be a normal double below
-  \eqn{2^{26}} on binary64. Component half-degrees of freedom and ratios
-  of the smallest weight to other weights also have to be normal, and the
-  total shape must be finite. These guards limit precision loss from
+  evaluate a log term. Positive finite thresholds and weights must be
+  normal doubles. If either would be subnormal, rescale the threshold
+  and all weights together to normal values before converting them to
+  doubles. The normalized threshold \eqn{q/(2\min_i w_i)} must be a normal
+  double below \eqn{2^{26}} on binary64. Component half-degrees of freedom
+  and ratios of the smallest weight to other weights also have to be normal.
+  The total shape must be finite. These guards limit precision loss from
   subnormal scaling and coarse input spacing before evaluating the mixture.
   When no terms are usable, it returns the trivial probability interval
   \eqn{[0,1]}.
 
-  A row left at \code{"term_limit"} or \code{"numeric_limit"} gets a
-  second pair of bounds when the smallest weight \eqn{b} is at most one
-  sixteenth of the next one. Write \eqn{Q = bX + R}, with \eqn{R} the part
+  With normal input thresholds, weights and half-degrees of freedom, a row
+  left at \code{"term_limit"} or \code{"numeric_limit"} gets a second pair
+  of bounds when the smallest weight \eqn{b} is at most one sixteenth of
+  the next one. Write \eqn{Q = bX + R}, with \eqn{R} the part
   with the larger weights. Then
   \eqn{P(R > q) \le P(Q > q) \le P(R > q - t) + P(bX > t)} for
   \eqn{0 < t < q}, and both sides need the shorter series for \eqn{R} only.

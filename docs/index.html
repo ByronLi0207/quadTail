@@ -79,18 +79,7 @@
   </details>
 
   <h2 id="truncation">Truncation bounds</h2>
-  <p>Write <em>Q</em> = ∑<sub>i</sub> <em>w</em><sub>i</sub> χ²<sub>ν<sub>i</sub></sub> for independent central chi-square components. Let <em>b</em> = min<sub>i</sub> <em>w</em><sub>i</sub>, θ = 2<em>b</em>, <em>r</em><sub>i</sub> = ν<sub>i</sub>/2, <em>r</em> = ∑<sub>i</sub> <em>r</em><sub>i</sub>, and ρ<sub>i</sub> = 1 − <em>b</em>/<em>w</em><sub>i</sub>. The variable <em>N</em> has probability-generating function <em>G</em>, and the conditional distribution of <em>Q</em> given <em>N</em> is Gamma in the shape–scale parameterization.</p>
-  <p class="formula"><em>G</em>(<em>v</em>) = ∏<sub>i</sub> [(1 − ρ<sub>i</sub>)/(1 − ρ<sub>i</sub><em>v</em>)]<sup><em>r</em><sub>i</sub></sup>, &nbsp;
-    <em>Q</em> | <em>N</em> = <em>k</em> ∼ Gamma(<em>r</em> + <em>k</em>, θ).</p>
-  <p>For coefficients <em>a</em><sub>k</sub> = P(<em>N</em> = <em>k</em>), the partial sum <em>L</em><sub>n</sub> is the contribution from indices 0 through <em>n</em> − 1. The omitted component is P(<em>N</em> ≥ <em>n</em>, <em>Q</em> &gt; <em>q</em>). Applying exponential Markov to that joint event gives the bound below.</p>
-  <p class="formula">
-    <em>L</em><sub>n</sub> = ∑<sub>k=0</sub><sup><em>n</em>−1</sup> <em>a</em><sub>k</sub> P(Gamma(<em>r</em> + <em>k</em>, θ) &gt; <em>q</em>).<br>
-    <em>B</em>(<em>s</em>, <em>t</em>) = exp(−<em>sn</em> − <em>tq</em>) (1 − θ<em>t</em>)<sup>−<em>r</em></sup>
-    <em>G</em>(exp(<em>s</em>)/(1 − θ<em>t</em>)).
-  </p>
-  <p>The tilt is feasible for <em>s</em> ≥ 0, 0 ≤ <em>t</em> &lt; 1/θ, and ρ<sub>i</sub> exp(<em>s</em>)/(1 − θ<em>t</em>) &lt; 1 for each component. The mass rule bounds P(<em>N</em> ≥ <em>n</em>) directly. The adjacent-term rule bounds the omitted series by a geometric tail when the consecutive-term ratio has an upper bound below one. The package returns a truncation interval with endpoints log <em>L</em><sub>n</sub> and log min(1, <em>L</em><sub>n</sub> + <em>B</em>) and compares <em>B</em>/<em>L</em><sub>n</sub> with the relative tolerance.</p>
-  <p>With <em>u</em> = 1 − θ<em>t</em> and <em>v</em> = exp(<em>s</em>)/<em>u</em>, the joint objective splits into a count term, log <em>G</em>(<em>v</em>) − <em>n</em> log <em>v</em>, and a threshold term, −(<em>q</em>/θ)(1 − <em>u</em>) − (<em>r</em> + <em>n</em>) log <em>u</em>. First minimize the count term over feasible <em>v</em> ≥ 1. If <em>u</em> = min(1, θ(<em>r</em> + <em>n</em>)/<em>q</em>) satisfies <em>uv</em> ≥ 1 at that optimum, use the pair. Otherwise minimize on the boundary <em>uv</em> = 1. The omitted-mass bound remains available when the joint bound is looser.</p>
-  <p>For the four-term ratio rule, up to four positive terms from integration by parts lower-bound the Gamma survival function. The log-concave ratio rule uses the ratio of the first two omitted terms when all active mixing shapes are at least one and a unit shape step stays representable throughout the term cap. These shapes can be real numbers. If ρ bounds successive ratios from <em>T</em><sub>n</sub> onward and ρ &lt; 1, then the remainder is at most <em>T</em><sub>n</sub>/(1 − ρ). The tighter rule can fall back to the four-term envelope, and both rules can use the omitted-mass bound.</p>
+  <p>Each stopping rule bounds the contribution of the omitted terms in the gamma mixture. See the <a href="https://github.com/ByronLi0207/quadTail/blob/main/docs/details.md#method">method derivation in the guide</a>.</p>
 
   <h2 id="validation">Closed-form and display checks</h2>
   <p>For two independent exponentials with different means 2<em>w</em><sub>1</sub>, 2<em>w</em><sub>2</sub>, the analytic survival function is the difference of two weighted exponentials.</p>
@@ -117,7 +106,7 @@
   <p>From a local checkout, rebuild the validation and page data with <code>make all</code>. Compare the exported records with fresh package evaluations using <code>Rscript --vanilla validation/build_presentation.R --verify</code> with QuadTail on the R library path.</p>
 
   <h2>Source files</h2>
-  <p>The browser reads a static export from <code>validation/build_presentation.R</code>. In the repository, <code>R/quad_tail.R</code> defines the estimator, <code>R/mixture.R</code> contains its numerical core, and <code>paper/truncation.md</code> gives the derivations. <a href="demo.js">Browser source</a> · <a href="demo-data.csv" download>Pointwise records</a></p>
+  <p>The browser reads a static export from <code>validation/build_presentation.R</code>. In the repository, <code>R/quad_tail.R</code> defines the estimator and <code>R/mixture.R</code> contains its numerical core. <a href="demo.js">Browser source</a>.</p>
 
   <h2 id="references">References</h2>
   <ul>

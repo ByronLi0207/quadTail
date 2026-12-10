@@ -45,17 +45,23 @@ quad_tail(c(600, 6000), weights = c(2.9, 3), df = 2)[, c("q", "log_lower", "log_
 
 `tolerance_met` indicates whether the truncation target (`rel_tol`, default 1e-8) was reached. `quad_pvalue()` warns when the target was missed and returns `NA` on either scale for `numeric_limit`. A normalized positive finite threshold below the normal double range or at least $2^{26}$ gives `numeric_limit` with the trivial interval if no terms were evaluated and the split bounds do not apply.
 
+A positive subnormal statistic or weight gives `numeric_limit` at positive finite thresholds. Change the units of the statistic and all weights together before converting them to doubles so they are in the normal double range. The smallest positive normal double in R is `.Machine$double.xmin`. Changing the units of already rounded values cannot recover lost digits.
+
 For general mixtures, `log_guard_lower` and `log_guard_upper` widen the interval as a floating-point diagnostic. `precision_limited` indicates that the reserve reaches the requested error budget. `roundoff_certified` marks exact support values and a one-weight chi-square with two degrees of freedom in binary64 round-to-nearest. The [decision helper](#certified-decisions) returns `undecided` for diagnostic intervals.
 
 See `?quadTail::quad_tail` for all arguments and columns.
 
 ## Run score tests from a CSV
 
-This example downloads [the sample CSV](../examples/score-tests.csv) and runs the installed script.
+Run this example in a POSIX shell with `mktemp`, `curl`, and `Rscript`. It downloads [the sample CSV](../examples/score-tests.csv) to a temporary file, runs the installed script, and removes the download.
 
 ```sh
-curl -fsSLo score-tests.csv https://raw.githubusercontent.com/ByronLi0207/quadTail/main/examples/score-tests.csv
-Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' score-tests.csv
+(
+    sample=$(mktemp "${TMPDIR:-/tmp}/quadTail.XXXXXX") &&
+    trap 'rm -f "$sample"' 0 &&
+    curl -fsSL -o "$sample" https://raw.githubusercontent.com/ByronLi0207/quadTail/main/examples/score-tests.csv &&
+    Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' "$sample"
+)
 ```
 
 ```csv
@@ -67,7 +73,11 @@ Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package
 
 Use one test per line in a UTF-8 CSV with columns `test_id`, `statistic`, `weights` and optional `df`. A UTF-8 BOM and blank lines are allowed. Header capitalization and surrounding spaces are ignored. Extra named columns are allowed.
 
-Separate weights or degrees of freedom with semicolons inside a field. Use one `df` or one per weight. Omit the `df` column to use 1 for every weight. Fill every required cell and every `df` cell when that column is present. Put fields with thousands separators in double quotes, as in `"6,000"`.
+Separate weights or degrees of freedom with semicolons inside a field. Use one `df` or one per weight. Omit the `df` column to use 1 for every weight. Fill every required cell and every `df` cell when that column is present.
+
+In quoted numeric fields, use commas for thousands and a decimal point for fractions, as in `"1,250.5"`. A grouped number may start with a sign. The first group has one to three digits without a leading zero, and each later group has exactly three digits.
+
+The script rejects subnormal input numbers. Before export, change the units of the statistic and all weights together to bring them into the normal double range. Degrees of freedom are unitless and keep their original scale.
 
 Output goes to standard output in input order. For very small tails, read `log_upper` first and check `status`, `tolerance_met` and `precision_limited`. A zero `p_upper` with a finite `log_upper`, as in the last row, means the probability-scale upper endpoint underflowed.
 
@@ -111,16 +121,18 @@ Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package
 
 ## Get p-values from genotypes
 
-Run from the root of a local clone. The synthetic data use a Gaussian null model with an intercept, age and known residual variance 1. The two linked variants produce a zero eigenvalue that `quad_weights()` drops. Each retained weight has one degree of freedom.
+Run from the root of a local clone. The synthetic data use a Gaussian null model with an intercept, age and known residual variance 1. Shift age by its minimum to remove any large offset. Reuse one QR fit to project the trait and genotypes before computing the statistic and weights. The two linked variants produce a zero eigenvalue that `quad_weights()` drops. Each retained weight has one degree of freedom.
 
 ```sh
 Rscript --vanilla -e '
 d <- read.csv("examples/genotype-score.csv")
-x <- model.matrix(~ age, d)
+x <- model.matrix(~ I(age - min(age)), d)
 g <- as.matrix(d[c("snp1", "snp2", "snp3")])
-r <- lm.fit(x, d$trait)$residuals
+fit <- qr(x)
+r <- qr.resid(fit, d$trait)
+g <- qr.resid(fit, g)
 q <- sum(crossprod(g, r)^2) / 1
-w <- quadTail::quad_weights(design = g, null_design = x)
+w <- quadTail::quad_weights(design = g)
 out <- data.frame(test_id = "EUR:region_1", log_p = NA_real_, statistic = q,
                   weights = paste(w, collapse = ";"), df = 1, skip_reason = "")
 if (length(w)) {
@@ -305,8 +317,9 @@ and the current release. On release it also runs the CSV example with the instal
 
 A rebuild rewrites the timing columns (every `*_ms` and `*_sec`
 column, timed call counts, and the ratios and figures derived from
-them) with values from the current machine. On the pinned toolchain every
-accuracy column is reproduced exactly.
+them) with values from the current machine. The pinned toolchain keeps
+the versions and settings fixed. Wall-clock limits can change which
+external comparisons finish and which accuracy values are available.
 
 ## Scope and prior work
 

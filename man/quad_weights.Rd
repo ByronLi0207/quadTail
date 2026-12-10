@@ -11,8 +11,9 @@ quad_weights(kernel = NULL, design = NULL, null_design = NULL, tol = NULL)
   \item{design}{Finite, real numeric matrix \eqn{G}, with one row per observation.
   Its kernel is \eqn{GG^T}. Apply any desired feature scaling before calling.}
   \item{null_design}{Finite, real numeric matrix of fixed-effect covariates,
-  with rows in the same observation order. Include an intercept column if
-  the null model has one. \code{NULL} uses the identity projection.}
+  with rows in the same observation order. For a model with an intercept,
+  the column space must contain the constant direction. \code{NULL} uses
+  the identity projection.}
   \item{tol}{Relative numerical tolerance, strictly between zero and one.
   The default is the largest dimension of the supplied kernel or design
   times machine epsilon.}
@@ -28,9 +29,11 @@ quad_weights(kernel = NULL, design = NULL, null_design = NULL, tol = NULL)
   freedom per returned weight. Keep the statistic and kernel on the same
   scale. This projection applies to a homoskedastic linear null model.
 
-  If the covariates include a nonzero constant column, the other columns
-  are centered before rescaling. A QR decomposition handles redundant
-  columns using the default rank tolerance of \code{qr()}. For a supplied
+  If the covariates include a nonzero constant column, the varying columns
+  are centered before rescaling. If the intercept is implicit, centering
+  is used when it recovers a direction in the column space. A QR
+  decomposition handles redundant columns using the default rank tolerance
+  of \code{qr()}. For a supplied
   kernel, the function diagonalizes \eqn{PKP} in residual coordinates. For
   a supplied design, it squares the singular values of \eqn{PG}.
   Eigenvalues with absolute value at most \code{tol} times the larger

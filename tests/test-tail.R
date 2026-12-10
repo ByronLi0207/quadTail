@@ -79,7 +79,8 @@ stopifnot(identical(outside$status, c("exact", "split", "exact")),
 
 # Avoid overflow or underflow when weights and thresholds share extreme units.
 tiny <- .Machine$double.xmin * .Machine$double.eps
-stopifnot(isTRUE(all.equal(quad_tail(tiny, tiny, 2)$log_lower, -0.5)),
+small_normal <- .Machine$double.xmin
+stopifnot(isTRUE(all.equal(quad_tail(small_normal, small_normal, 2)$log_lower, -0.5)),
           isTRUE(all.equal(quad_tail(1e308, 1e308, 2)$log_lower, -0.5)))
 
 fails <- function(expr) inherits(try(force(expr), silent = TRUE), "try-error")
@@ -118,3 +119,15 @@ stopifnot(identical(edge$status, c("exact", "exact", "exact", "numeric_limit", "
 
 small_shape <- quad_tail(c(0, 1, Inf), 1, df = 3 * tiny)
 stopifnot(identical(small_shape$status, c("exact", "numeric_limit", "exact")))
+
+# Subnormal inputs can already have lost digits before normalization.
+subnormal_inputs <- quad_tail(c(0, 7e-324, Inf), 1e-323, df = 2)
+subnormal_threshold <- quad_tail(c(7e-324, .Machine$double.xmin), .Machine$double.xmin, df = 2)
+subnormal_weight <- quad_tail(0.7, c(1e-323, 1), df = 2)
+stopifnot("subnormal inputs leave the tail unresolved" =
+              identical(subnormal_inputs$status, c("exact", "numeric_limit", "exact")),
+          !subnormal_inputs$tolerance_met[2], subnormal_inputs$log_lower[2] == -Inf,
+          subnormal_inputs$log_upper[2] == 0,
+          identical(subnormal_threshold$status, c("numeric_limit", "exact")),
+          subnormal_weight$status == "numeric_limit", !subnormal_weight$tolerance_met,
+          quad_tail(0.7, 1, df = 2)$log_lower == -0.35)

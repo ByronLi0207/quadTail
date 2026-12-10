@@ -27,10 +27,21 @@ stopifnot(
               c(0, NA_real_, -Inf))
 )
 
-# A term budget that is too small is reported.
-warned <- tryCatch({ quad_pvalue(600, c(2.9, 3), 2, max_terms = 4); FALSE },
-                   warning = function(w) TRUE)
-stopifnot(warned)
+# A term budget that is too small warns about the truncation target.
+truncation_warning <- tryCatch(quad_pvalue(600, c(2.9, 3), 2, max_terms = 4),
+                               warning = conditionMessage)
+stopifnot("short term budget warns about truncation" =
+              is.character(truncation_warning) &&
+              grepl("truncation target", truncation_warning, fixed = TRUE))
+
+# Roundoff can exceed rel_tol even when no truncation is needed.
+precision_limited_tail <- quad_tail(100000001, 3, df = 2, rel_tol = 1e-12)
+precision_limited_p <- tryCatch(quad_pvalue(100000001, 3, df = 2, log.p = TRUE,
+                                           rel_tol = 1e-12),
+                               warning = conditionMessage)
+stopifnot("roundoff flag is separate from truncation warnings" =
+              precision_limited_tail$tolerance_met && precision_limited_tail$precision_limited &&
+              identical(precision_limited_p, -100000001 / 6))
 
 # A wide interval still has a finite log midpoint. Here the mass bound is
 # 1/2 and the first term underflows on the probability scale.

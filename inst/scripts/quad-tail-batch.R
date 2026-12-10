@@ -33,15 +33,20 @@ csv_numbers <- function(field, line, column, positive_vector = FALSE) {
             "Fill each item or remove the extra semicolon."
         csv_error(line, column, paste("missing value.", detail))
     }
-    decimal <- "(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\\.[0-9]*)?|\\.[0-9]+"
+    decimal <- "(?:[0-9]+|[1-9][0-9]{0,2}(?:,[0-9]{3})+)(?:\\.[0-9]*)?|\\.[0-9]+"
     pattern <- paste0("^[+-]?(?:", decimal, ")(?:[eE][+-]?[0-9]+)?$")
     if (any(!grepl(pattern, items, perl = TRUE))) {
-        csv_error(line, column, "invalid number. Use a decimal point and standard thousands grouping.")
+        csv_error(line, column, "invalid number. Use a decimal point, as in 0.125, or standard thousands grouping, as in 1,234.5.")
     }
     values <- as.numeric(gsub(",", "", items, fixed = TRUE))
     nonzero <- grepl("[1-9]", sub("[eE].*$", "", items))
     if (any(!is.finite(values) | (values == 0 & nonzero))) {
         csv_error(line, column, "number is outside the double-precision range. Check the exponent.")
+    }
+    if (any(values != 0 & abs(values) < .Machine$double.xmin)) {
+        remedy <- if (column == "df") "Use a positive df in the normal double-precision range." else
+            "Rescale the statistic and weights by the same factor before export."
+        csv_error(line, column, paste("number is subnormal.", remedy))
     }
     if (positive_vector && any(values <= 0)) {
         csv_error(line, column, "values must be positive. Enter numbers greater than zero.")
@@ -133,11 +138,15 @@ batch_csv <- function(path, max_terms, details) {
     unresolved <- status == "numeric_limit"
     p_upper <- exp(log_upper)
     p_upper[unresolved] <- NA_real_
-    result <- data.frame(test_id, p_upper, log_lower, log_upper,
-                         status, tolerance_met, precision_limited)
+    result <- data.frame(p_upper, log_lower, log_upper, status, tolerance_met, precision_limited)
     if (details) result$terms <- terms
-    utils::write.table(result, stdout(), sep = ",", row.names = FALSE,
-                       quote = 1L, qmethod = "double")
+    # Format the ASCII columns with write.table and write IDs without locale conversion.
+    output <- utils::capture.output(
+        utils::write.table(result, sep = ",", row.names = FALSE, quote = 1L)
+    )
+    ids <- gsub('"', '""', test_id, fixed = TRUE)
+    output <- c(paste0('"test_id",', output[1L]), paste0('"', ids, '",', output[-1L]))
+    writeLines(enc2utf8(output), useBytes = TRUE)
     numeric_count <- sum(unresolved)
     missed <- which(!tolerance_met)
     if (length(missed)) {
@@ -197,6 +206,9 @@ if (length(args) == 1L && args %in% c("--help", "-h")) {
                  "  weights     Positive null distribution weights separated by semicolons",
                  "  df          Optional positive degrees of freedom separated by semicolons",
                  "              Use one value or one per weight. Omit the column to use 1.",
+                 "", 'Use a decimal point. Quote fields with thousands commas, as in "6,000".',
+                 "A grouped number must start with 1-9 and have three digits after each comma.",
+                 "Rescale subnormal statistics and weights together before export.",
                  "", "Use --max-terms N to raise the series limit for term_limit rows.",
                  "Use --details to append the reported term count as the terms column."))
     quit(save = "no", status = 0L)

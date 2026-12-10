@@ -8,7 +8,7 @@ quad_pvalue <- function(q, weights, df = 1, log.p = FALSE, ...) {
     }
     limited <- !out$tolerance_met & !unresolved
     if (any(limited)) {
-        warning("The error target was not met for ", sum(limited),
+        warning("The truncation target was not met for ", sum(limited),
                 " threshold(s). Use quad_tail() to see the bounds.", call. = FALSE)
     }
     # Factor out the upper endpoint so expm1() always has a nonpositive argument.
