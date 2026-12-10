@@ -117,6 +117,8 @@ Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package
 
 ## Get p-values from genotypes
 
+To fit a continuous SKAT model from CSV files, use the [SKAT export and review](#export-and-review-continuous-skat-tests) below.
+
 Run from the root of a local clone. The synthetic data use a Gaussian null model with an intercept, age and known residual variance 1. Shift age by its minimum to remove any large offset. Reuse one QR fit to project the trait and genotypes before computing the statistic and weights. The two linked variants produce a zero eigenvalue that `quad_weights()` drops. Each retained weight has one degree of freedom.
 
 ```sh
@@ -145,6 +147,34 @@ write.csv(out, row.names = FALSE, na = "")'
 ```
 
 When no positive weights remain, keep the row in the results with its ID, a blank p-value and `no_positive_weights` as the reason. Exclude skipped rows from CSV input to the batch script, which requires positive weights.
+
+## Export and review continuous SKAT tests
+
+Run from the root of a local clone with quadTail installed. Install SKAT for the export. The batch and review commands use base R. The three files in [examples/skat](../examples/skat) contain synthetic LDL-C data in mg/dL, age in years, and dosages in minor allele copies.
+
+```sh
+Rscript --vanilla -e 'install.packages("SKAT", repos = "https://cloud.r-project.org")'
+Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' --skat-export examples/skat/phenotypes.csv examples/skat/dosages.csv examples/skat/variants.csv skat-input.csv --trait LDL_C_mg_dL --unit mg/dL --covariates age_years,sex --factors sex
+Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' skat-input.csv > skat-tail.csv
+Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' --review skat-input.csv skat-tail.csv skat-review.csv
+```
+
+```text
+Exported 2 test(s) from 12 samples. Q check passed. Max absolute difference: 1.36e-19.
+Wrote skat-input.csv
+Review: 1 at or below cutoff, 1 above cutoff, 0 need review (cutoff 0.025).
+Wrote skat-review.csv
+```
+
+The first review row has ID `SYN01:LDL_C_mg_dL:GENE001:pLoF_missense`, old p-value `0.00360934693594538`, upper endpoint `0.00360934693594546` and status `exact`. The last digits can vary by platform.
+
+- The phenotype file has `sample_id`, the trait and any covariates. The wide dosage file has `sample_id` and one column per variant. Rows are matched by exact sample ID. Use the same samples in both files and fill all modeled values and used dosages. Dosages can be fractional, from 0 to 2, with per-variant mean at most 1. List categorical covariates with `--factors`. The model includes an intercept.
+- The variant file has `variant_id`, `gene`, `mask`, `build` and `cohort`. Use one build and cohort per export. A variant can belong to more than one mask. The export reports both input and tested variant counts. A mask needs at least one varying variant with a positive null weight.
+- Use UTF-8 CSV. Header case and surrounding spaces are ignored. Blank lines are allowed. Use a decimal point and quote thousands groups such as `"1,250"`. An optional phenotype column `collection_date` accepts `YYYY-MM-DD`, `YYYY/MM/DD` and `M/D/YYYY` (month first). The export records the date range in ISO format.
+
+The export uses the continuous fixed-`rho = 0` weighted linear model with Beta(1, 25) dosage multipliers. For weighted dosages `W`, null residuals `r`, and residual projector `P`, it computes `Q = ||W' r||^2 / (2 s^2)` and takes the retained eigenvalues of `W' P W / 2`. The residual variance `s^2` is in squared trait units and uses residual degrees of freedom. The export checks Q against SKAT before writing, records both values, and saves the SKAT p-value and its method. The `statistic` column repeats Q for the existing batch command. The tail calculation uses SKAT's plug-in null distribution. [SKAT statistic](https://github.com/cran/SKAT/blob/master/R/SKAT_Linear.R) · [SKAT weight filter](https://github.com/cran/SKAT/blob/master/R/Function.R)
+
+The review joins by exact `test_id` and keeps batch metadata. It ranks smaller upper bounds first using `minus_log10_p_upper`, even when the probability column rounds to zero. The cutoff is 0.05 divided by the number of tests. Rows with unresolved or limited precision, missed tolerance, or an interval that crosses the cutoff are marked `review needed`. Use `--review --markdown` and a `.md` output path for a Markdown table. In Excel, import any all-digit ID column as text to keep leading zeros.
 
 ## See the tail plot
 

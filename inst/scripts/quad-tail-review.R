@@ -1,0 +1,123 @@
+review_check <- function(input, column, invalid, detail) {
+    row <- match(TRUE, invalid, nomatch = 0L)
+    if (row) workflow_error(input$path, input$lines[row], column, detail)
+}
+
+review_ids <- function(input) {
+    ids <- input$columns$test_id
+    review_check(input, "test_id", !nzchar(trimws(ids)), "empty test ID. Enter the original test ID.")
+    review_check(input, "test_id", duplicated(ids), "duplicate test ID. Use a unique ID for each test.")
+    ids
+}
+
+review_numbers <- function(input, column, special = numeric(), allow_subnormal = FALSE) {
+    index <- match(toupper(trimws(input$columns[[column]])), names(special))
+    result <- unname(special[index])
+    parse <- is.na(index)
+    if (any(parse)) {
+        input$lines <- input$lines[parse]
+        input$columns[[column]] <- input$columns[[column]][parse]
+        result[parse] <- workflow_number(input, column, allow_subnormal = allow_subnormal)
+    }
+    result
+}
+
+review_flag <- function(input, column) {
+    flag <- toupper(trimws(input$columns[[column]]))
+    review_check(input, column, !flag %in% c("TRUE", "FALSE"),
+                 "invalid flag. Use TRUE or FALSE from the quadTail CSV.")
+    flag == "TRUE"
+}
+
+review_markdown <- function(path, data, summary) {
+    escape <- function(value) {
+        value <- ifelse(is.na(value), "", as.character(value))
+        value <- gsub("&", "&amp;", value, fixed = TRUE)
+        value <- gsub("<", "&lt;", value, fixed = TRUE)
+        value <- gsub(">", "&gt;", value, fixed = TRUE)
+        gsub("|", "&#124;", value, fixed = TRUE)
+    }
+    row <- function(value) paste0("| ", paste(escape(value), collapse = " | "), " |")
+    body <- vapply(seq_len(nrow(data)), function(i) row(unlist(data[i, ], use.names = FALSE)), "")
+    table <- c(row(names(data)), row(rep("---", ncol(data))), body)
+    workflow_write_lines(path, c("# Tail review", "", summary, "", table))
+}
+
+review_command <- function(args) {
+    usage <- "Use --review [--markdown] BATCH.csv TAIL.csv OUTPUT."
+    if (length(args) == 1L && args %in% c("--help", "-h")) {
+        writeLines(c(usage, "Join by test_id and rank smaller upper p-value bounds first.",
+                     "The review uses 0.05 divided by the number of tests as its cutoff.",
+                     "Output is CSV. Use --markdown to write a Markdown table."))
+        return(invisible(NULL))
+    }
+    markdown <- length(args) > 0L && args[1L] == "--markdown"
+    if (markdown) args <- args[-1L]
+    if (length(args) != 3L || any(!nzchar(args) | startsWith(args, "-"))) {
+        stop(usage, call. = FALSE)
+    }
+    paths <- normalizePath(args, mustWork = FALSE)
+    if (paths[3L] %in% paths[1:2]) stop("Choose a separate output file.", call. = FALSE)
+
+    batch <- workflow_read(args[1L], "test_id")
+    tail_columns <- c("p_upper", "log_lower", "log_upper", "status", "tolerance_met", "precision_limited")
+    tails <- workflow_read(args[2L], c("test_id", tail_columns))
+    ids <- review_ids(batch)
+    tail_ids <- review_ids(tails)
+    index <- match(ids, tail_ids)
+    review_check(tails, "test_id", !tail_ids %in% ids,
+                 "no matching test ID in the batch CSV. Use the output from this batch.")
+    review_check(batch, "test_id", is.na(index),
+                 "no matching test ID in the quadTail CSV. Rerun the tail command on this batch.")
+
+    status <- trimws(tails$columns$status)
+    review_check(tails, "status", !status %in% c("converged", "exact", "term_limit", "split", "numeric_limit"),
+                 "unknown status. Use the status from the quadTail CSV.")
+    unresolved <- status == "numeric_limit"
+    lower <- review_numbers(tails, "log_lower", c("-INF" = -Inf))
+    upper <- review_numbers(tails, "log_upper", c("-INF" = -Inf))
+    review_check(tails, "log_upper", upper > 0, "invalid log probability. Use zero or a negative value.")
+    review_check(tails, "log_lower", lower > upper, "lower bound exceeds the upper bound. Check the quadTail CSV.")
+    missing_p <- setNames(rep(NA_real_, 3L), c("", "NA", "N/A"))
+    p_upper <- review_numbers(tails, "p_upper", missing_p, allow_subnormal = TRUE)
+    review_check(tails, "p_upper", p_upper < 0 | p_upper > 1 | (is.na(p_upper) & !unresolved),
+                 "invalid probability. Use a value from zero to one, or NA for numeric_limit.")
+    p_upper[unresolved] <- NA_real_
+    tolerance_met <- review_flag(tails, "tolerance_met")
+    precision_limited <- review_flag(tails, "precision_limited")
+
+    metadata <- batch$columns[setdiff(names(batch$columns), c("test_id", "weights"))]
+    if ("q" %in% names(metadata)) metadata$statistic <- NULL
+    reserved <- c(tail_columns, "minus_log10_p_upper", "review_alpha", "review_cutoff", "review_result")
+    conflict <- intersect(names(metadata), reserved)
+    if (length(conflict)) {
+        workflow_error(batch$path, batch$header_line, conflict[1L],
+                       "column name is used by the review. Rename the batch column.")
+    }
+    numeric_columns <- c("sample_count", "variant_count", "input_variant_count", "q", "statistic",
+                         "skat_q", "q_difference", "residual_variance", "rho", "old_p_value")
+    for (column in intersect(names(metadata), numeric_columns)) {
+        metadata[[column]] <- review_numbers(batch, column, missing_p, allow_subnormal = TRUE)
+    }
+
+    alpha <- 0.05
+    cutoff <- alpha / length(ids)
+    eligible <- !unresolved & tolerance_met & !precision_limited
+    result <- rep("review needed", length(ids))
+    result[eligible & upper <= log(cutoff)] <- "at or below cutoff"
+    result[eligible & lower > log(cutoff)] <- "above cutoff"
+    score <- -upper / log(10)
+    score[unresolved] <- NA_real_
+    data <- as.data.frame(c(list(test_id = ids), metadata,
+                            list(p_upper = p_upper[index], minus_log10_p_upper = score[index],
+                                 log_lower = lower[index], log_upper = upper[index], status = status[index],
+                                 tolerance_met = tolerance_met[index], precision_limited = precision_limited[index],
+                                 review_alpha = alpha, review_cutoff = cutoff, review_result = result[index])),
+                          check.names = FALSE)
+    data <- data[order(unresolved[index], upper[index]), , drop = FALSE]
+    summary <- sprintf("Review: %d at or below cutoff, %d above cutoff, %d need review (cutoff %.8g).",
+                       sum(result == "at or below cutoff"), sum(result == "above cutoff"),
+                       sum(result == "review needed"), cutoff)
+    if (markdown) review_markdown(args[3L], data, summary) else workflow_write(args[3L], data)
+    cat(summary, "\nWrote ", args[3L], "\n", sep = "")
+}

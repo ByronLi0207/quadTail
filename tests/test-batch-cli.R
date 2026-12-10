@@ -254,3 +254,11 @@ for (args in list("--max-terms", c("--max-terms", "0"),
     stopifnot(run$status == 1L, !length(run$output), length(run$errors) == 1L,
               grepl("--max-terms", run$errors, fixed = TRUE))
 }
+
+# A file that starts with a byte-order mark reads the same in the C locale.
+with_bom <- run_batch("\ufeff\"test_id\",\"statistic\",\"weights\"\n\"a\",3,1;2\n", locale = "C")
+stopifnot(
+    "a byte-order mark before a quoted header is accepted in the C locale" = with_bom$status == 0L,
+    length(with_bom$errors) == 0L,
+    grepl("^\"?a\"?,", with_bom$output[2L])
+)

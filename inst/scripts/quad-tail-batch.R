@@ -20,38 +20,56 @@ csv_fields <- function(record, line) {
     fields
 }
 
-csv_numbers <- function(field, line, column, positive_vector = FALSE) {
+csv_numbers <- function(field, line, column, positive_vector = FALSE, allow_subnormal = FALSE) {
     # An appended sentinel preserves an empty item after a trailing semicolon.
     items <- field
     if (positive_vector) {
         items <- head(strsplit(paste0(field, ";end"), ";", fixed = TRUE)[[1L]], -1L)
     }
     items <- trimws(items)
+    fail <- function(bad, detail) {
+        csv_error(if (length(line) == 1L) line else line[which(bad)[1L]], column, detail)
+    }
     missing <- toupper(items) %in% c("", "NA", "N/A")
     if (any(missing)) {
-        detail <- if (length(items) == 1L) "Enter a number." else
+        detail <- if (!positive_vector || length(items) == 1L) "Enter a number." else
             "Fill each item or remove the extra semicolon."
-        csv_error(line, column, paste("missing value.", detail))
+        fail(missing, paste("missing value.", detail))
     }
     decimal <- "(?:[0-9]+|[1-9][0-9]{0,2}(?:,[0-9]{3})+)(?:\\.[0-9]*)?|\\.[0-9]+"
     pattern <- paste0("^[+-]?(?:", decimal, ")(?:[eE][+-]?[0-9]+)?$")
-    if (any(!grepl(pattern, items, perl = TRUE))) {
-        csv_error(line, column, "invalid number. Use a decimal point, as in 0.125, or standard thousands grouping, as in 1,234.5.")
+    invalid <- !grepl(pattern, items, perl = TRUE)
+    if (any(invalid)) {
+        fail(invalid, "invalid number. Use a decimal point, as in 0.125, or standard thousands grouping, as in 1,234.5.")
     }
     values <- as.numeric(gsub(",", "", items, fixed = TRUE))
     nonzero <- grepl("[1-9]", sub("[eE].*$", "", items))
-    if (any(!is.finite(values) | (values == 0 & nonzero))) {
-        csv_error(line, column, "number is outside the double-precision range. Check the exponent.")
+    outside <- !is.finite(values) | (values == 0 & nonzero)
+    if (any(outside)) {
+        fail(outside, "number is outside the double-precision range. Check the exponent.")
     }
-    if (any(values != 0 & abs(values) < .Machine$double.xmin)) {
+    subnormal <- values != 0 & abs(values) < .Machine$double.xmin
+    if (!allow_subnormal && any(subnormal)) {
         remedy <- if (column == "df") "Use a positive df in the normal double-precision range." else
             "Rescale the statistic and weights by the same factor before export."
-        csv_error(line, column, paste("number is subnormal.", remedy))
+        fail(subnormal, paste("number is subnormal.", remedy))
     }
     if (positive_vector && any(values <= 0)) {
         csv_error(line, column, "values must be positive. Enter numbers greater than zero.")
     }
     values
+}
+
+# Excel and the export command start UTF-8 files with a byte-order mark.
+# Drop it by bytes so the result does not depend on the session locale.
+drop_bom <- function(records) {
+    if (!length(records)) return(records)
+    first <- charToRaw(records[1L])
+    if (length(first) >= 3L && identical(first[1:3], as.raw(c(0xef, 0xbb, 0xbf)))) {
+        records[1L] <- rawToChar(first[-(1:3)])
+        Encoding(records[1L]) <- "UTF-8"
+    }
+    records
 }
 
 batch_csv <- function(path, max_terms, details) {
@@ -62,6 +80,7 @@ batch_csv <- function(path, max_terms, details) {
             stop(conditionMessage(w), call. = FALSE)
         }
     )
+    records <- drop_bom(records)
     invalid <- match(FALSE, validUTF8(records), nomatch = 0L)
     if (invalid) csv_error(invalid, 1L, "expected UTF-8 text. Save the file as UTF-8 CSV.")
     lines <- which(nzchar(trimws(records)))
@@ -212,8 +231,28 @@ if (length(args) == 1L && args %in% c("--help", "-h")) {
                  "A grouped number must start with 1-9 and have three digits after each comma.",
                  "Rescale subnormal statistics and weights together before export.",
                  "", "Use --max-terms N to raise the series limit for term_limit rows.",
-                 "Use --details to append the reported term count as the terms column."))
+                 "Use --details to append the reported term count as the terms column.",
+                 "", "Use --skat-export --help for a continuous SKAT export.",
+                 "Use --review --help to join batch input and results."))
     quit(save = "no", status = 0L)
+}
+if (length(args) && args[1L] %in% c("--skat-export", "--review")) {
+    status <- tryCatch({
+        scripts <- system.file("scripts", package = "quadTail", mustWork = TRUE)
+        source(file.path(scripts, "quad-tail-workflow.R"), local = TRUE)
+        if (args[1L] == "--skat-export") {
+            source(file.path(scripts, "quad-tail-skat.R"), local = TRUE)
+            skat_export_command(args[-1L])
+        } else {
+            source(file.path(scripts, "quad-tail-review.R"), local = TRUE)
+            review_command(args[-1L])
+        }
+        0L
+    }, error = function(e) {
+        message("Error: ", conditionMessage(e))
+        1L
+    })
+    quit(save = "no", status = status)
 }
 path <- NULL
 unresolved <- tryCatch({

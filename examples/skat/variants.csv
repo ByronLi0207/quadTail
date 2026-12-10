@@ -1,0 +1,3 @@
+variant_id,gene,mask,build,cohort
+V001,GENE001,pLoF_missense,GRCh38,SYN01
+V002,GENE002,pLoF_missense,GRCh38,SYN01
