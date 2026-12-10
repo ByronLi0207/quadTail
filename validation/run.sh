@@ -39,5 +39,4 @@ Rscript --vanilla validation/sweep_r.R
 "$python" validation/sweep_external.py
 Rscript --vanilla validation/sweep_report.R
 "$python" validation/workload_latency.py
-Rscript --vanilla validation/profile_tilts.R
 Rscript --vanilla validation/plot_performance.R

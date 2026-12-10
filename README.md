@@ -1,6 +1,6 @@
 # quadTail
 
-An R package for the upper tail P(Q > q) of a weighted sum of independent chi-square variables, Q = w₁X₁ + … + wₖXₖ with positive weights. It works on the log scale, so it gives usable values far into the tail, and it reports a bound on its own truncation error.
+Use this R package to recompute very small p-values for score or kernel tests when you have the observed statistic and the positive weights of its null distribution. It evaluates the upper tail of a weighted sum of independent central chi-square variables.
 
 Sums of this kind are the null distribution of many quadratic-form statistics, such as score and kernel tests. Algorithms that control absolute error cannot resolve a tail below their error target, which matters when a p-value is compared with a very small threshold or corrected for many tests.
 
@@ -37,7 +37,7 @@ quad_pvalue(6000, weights = c(2.9, 3), df = 2, log.p = TRUE)
 #> [1] -996.5988
 ```
 
-`quad_pvalue()` returns the midpoint of the probability interval. It warns if the requested relative error (`rel_tol`, default 1e-8) was not reached. `quad_tail()` returns the bounds and status.
+`quad_pvalue()` returns the midpoint of the probability interval. It warns if the truncation target (`rel_tol`, default 1e-8) was missed. For `numeric_limit` it warns and returns `NA` on either scale. Use `quad_tail()` to see the interval and status.
 
 ```r
 quad_tail(c(600, 6000), weights = c(2.9, 3), df = 2)[, c("q", "log_lower", "log_upper", "terms", "status")]
@@ -48,11 +48,13 @@ quad_tail(c(600, 6000), weights = c(2.9, 3), df = 2)[, c("q", "log_lower", "log_
 
 | `status` | Meaning |
 | --- | --- |
-| `converged` | the series reached the requested relative error |
+| `converged` | the series reached the requested truncation target |
 | `exact` | no series was needed, for example with equal weights |
-| `term_limit` | `max_terms` was reached first; the interval is still valid but wider |
+| `term_limit` | the term budget ran out before the truncation target was reached |
 | `split` | the interval comes from bounds that leave out a very small weight |
-| `numeric_limit` | the threshold is outside the range the series can be evaluated at |
+| `numeric_limit` | the calculation could not resolve the tail in double precision |
+
+`log_lower` and `log_upper` give the natural-log truncation interval in exact arithmetic, including when the budget runs out. For general mixtures, the `log_guard_*` columns widen that interval as a floating-point diagnostic. They do not certify coverage.
 
 See `?quadTail::quad_tail` for all arguments and columns.
 
@@ -76,19 +78,39 @@ Use one test per line in a UTF-8 CSV with columns `test_id`, `statistic`, `weigh
 
 Separate weights or degrees of freedom with semicolons inside a field. Use one `df` or one per weight. Omit the `df` column to use 1 for every weight. Fill every required cell and every `df` cell when that column is present. Put fields with thousands separators in double quotes, as in `"6,000"`.
 
-Output goes to standard output in input order. `p_upper` is the probability-scale upper endpoint and can underflow to zero. Use `log_upper` for small tails and check `tolerance_met` and `precision_limited` before using an endpoint.
+Output goes to standard output in input order. For very small tails, read `log_upper` first and check `status`, `tolerance_met` and `precision_limited`. A zero `p_upper` with a finite `log_upper`, as in the last row, means the probability-scale upper endpoint underflowed.
+
+For a result outside the numerical range, try this input.
+
+```sh
+printf '%s\n' 'test_id,statistic,weights' 'no_resolution,15,1e-10;1e-9;1e-8;1;2;3' > no-resolution.csv
+Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' no-resolution.csv
+```
+
+```csv
+"test_id","p_upper","log_lower","log_upper","status","tolerance_met","precision_limited"
+"no_resolution",NA,-Inf,0,numeric_limit,FALSE,TRUE
+```
+
+```text
+No p-value for 1 test(s). See rows with status numeric_limit in the CSV output.
+```
+
+In R, `quad_pvalue(15, c(1e-10, 1e-9, 1e-8, 1, 2, 3))` prints `[1] NA` and warns that the numerical limit was reached.
+
+If any row has status `numeric_limit`, the script writes the full CSV, prints the diagnostic to standard error and exits with code 2. Usage and input errors exit with code 1. Other results exit with code 0. The batch command takes one file path. Prefix a path that starts with `-` with `./`.
 
 ## Limits
 
 - Positive weights and central chi-squares only. Differences of chi-squares and noncentral terms are not covered.
-- The series needs more terms when the weights differ by large ratios. Check `status`, or raise `max_terms`.
-- The reported bound is for series truncation in exact arithmetic. Rounding error is reported separately in the `roundoff_guard` and `log_guard_*` columns.
+- Large weight ratios can require more terms. If `status` is `term_limit`, rerun in R with a larger `max_terms`.
 
 ## More
 
 - [docs/details.md](docs/details.md): return values, the method, the comparison runs against gx2, BACH and Farebrother, and related software.
 - [paper/truncation.md](paper/truncation.md): the proof of the truncation bound.
-- [docs/index.html](docs/index.html): a small page that plots the comparison; it runs from a local copy.
+- [Longley data and licensing](validation/README.md#longley-ridge-statistic-and-calibration) for the ridge example.
+- Open `docs/index.html` from a local clone in a browser for a small illustration with fixed inputs.
 
 ## Tests
 
@@ -100,7 +122,7 @@ cd quadTail
 make test check
 ```
 
-This installs into a project-local library, runs the test scripts and then `R CMD check`.
+This installs into a project-local library, runs the test scripts and then `R CMD check`. Bare `make` runs the source-package check.
 
 MIT license.
 

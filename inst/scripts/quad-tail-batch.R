@@ -120,19 +120,29 @@ batch_csv <- function(path) {
         tolerance_met[i] <- tail$tolerance_met
         precision_limited[i] <- tail$precision_limited
     }
-    result <- data.frame(test_id, p_upper = exp(log_upper), log_lower, log_upper,
+    unresolved <- status == "numeric_limit"
+    p_upper <- exp(log_upper)
+    p_upper[unresolved] <- NA_real_
+    result <- data.frame(test_id, p_upper, log_lower, log_upper,
                          status, tolerance_met, precision_limited)
     utils::write.table(result, stdout(), sep = ",", row.names = FALSE,
                        quote = 1L, qmethod = "double")
+    invisible(sum(unresolved))
 }
 
 args <- commandArgs(trailingOnly = TRUE)
-tryCatch({
-    if (length(args) != 1L || !nzchar(args[1L])) {
-        stop("usage: Rscript --vanilla quad-tail-batch.R INPUT.csv", call. = FALSE)
+unresolved <- tryCatch({
+    if (length(args) != 1L || !nzchar(args[1L]) || startsWith(args[1L], "-")) {
+        stop("Expected a CSV file path. Usage: Rscript --vanilla quad-tail-batch.R INPUT.csv",
+             call. = FALSE)
     }
     batch_csv(args[1L])
 }, error = function(e) {
     message("Error: ", conditionMessage(e))
     quit(save = "no", status = 1L)
 })
+if (unresolved > 0L) {
+    message("No p-value for ", unresolved,
+            " test(s). See rows with status numeric_limit in the CSV output.")
+    quit(save = "no", status = 2L)
+}

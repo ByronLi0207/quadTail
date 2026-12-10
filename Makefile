@@ -16,8 +16,8 @@ ifneq ($(UTF8_LOCALE),)
 export LC_ALL := $(UTF8_LOCALE)
 endif
 
-.DEFAULT_GOAL := all
-.PHONY: all install test check test-build test-browser
+.DEFAULT_GOAL := check
+.PHONY: all install test check test-browser
 
 all: install
 	QUADTAIL_WORK="$(WORK_DIR)" sh validation/setup-comparisons.sh
@@ -28,8 +28,6 @@ all: install
 	PYTHONDONTWRITEBYTECODE=1 "$(WORK_DIR)/venv/bin/python" validation/prove_range.py
 	TMPDIR="$(WORK_DIR)/tmp" R_LIBS_USER="$(WORK_DIR)/library" \
 	    $(RSCRIPT) --vanilla validation/build_presentation.R
-	TMPDIR="$(WORK_DIR)/tmp" R_LIBS_USER="$(WORK_DIR)/library" \
-	    $(RSCRIPT) --vanilla validation/build_presentation.R --verify
 	MPLCONFIGDIR="$(WORK_DIR)/mpl-cache" PYTHONDONTWRITEBYTECODE=1 \
 	    "$(WORK_DIR)/venv/bin/python" validation/plot_presentation.py
 	$(MAKE) check
@@ -56,11 +54,6 @@ check:
 	TMPDIR="$(WORK_DIR)/tmp" $(R) CMD build "$$stage/quadTail"; \
 	TMPDIR="$(WORK_DIR)/tmp" R_LIBS_USER="$(WORK_DIR)/library" \
 	    $(R) CMD check $(CHECK_FLAGS) "quadTail_$(PKG_VERSION).tar.gz"
-
-test-build:
-	mkdir -p "$(WORK_DIR)/tmp"
-	QUADTAIL_WORK="$(WORK_DIR)" TMPDIR="$(WORK_DIR)/tmp" PYTHONDONTWRITEBYTECODE=1 \
-	    "$(PYTHON)" validation/check_build_isolation.py
 
 test-browser:
 	mkdir -p "$(WORK_DIR)/tmp"

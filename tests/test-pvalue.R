@@ -16,6 +16,17 @@ stopifnot(identical(quad_pvalue(c(-1, 0, Inf), 2), c(1, 1, 0)),
           is.finite(quad_pvalue(6000, c(2.9, 3), 2, log.p = TRUE)),
           quad_pvalue(6000, c(2.9, 3), 2) == 0)
 
+# An unresolved threshold leaves an NA in its original vector position.
+weights <- c(1e-10, 1e-9, 1e-8, 1, 2, 3)
+q <- c(0, 15, Inf)
+bounds <- quad_tail(q, weights)
+stopifnot(
+    identical(bounds$status, c("exact", "numeric_limit", "exact")),
+    identical(suppressWarnings(quad_pvalue(q, weights)), c(1, NA_real_, 0)),
+    identical(suppressWarnings(quad_pvalue(q, weights, log.p = TRUE)),
+              c(0, NA_real_, -Inf))
+)
+
 # A term budget that is too small is reported.
 warned <- tryCatch({ quad_pvalue(600, c(2.9, 3), 2, max_terms = 4); FALSE },
                    warning = function(w) TRUE)

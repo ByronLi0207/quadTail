@@ -1,4 +1,4 @@
-"""Render the README figure from validation/demo_parity.csv."""
+"""Render the README figure from docs/demo-data.csv."""
 
 import csv
 import math
@@ -7,7 +7,7 @@ from pathlib import Path
 from figure_style import COLORS, SANS, finish, new_figure, style_axes
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = "validation/demo_parity.csv"
+SOURCE = "docs/demo-data.csv"
 
 
 def log10_column(rows, name):

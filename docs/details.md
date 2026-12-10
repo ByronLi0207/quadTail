@@ -26,11 +26,14 @@ at the term limit or the scaling was out of range, and the interval comes
 from bounds that leave out a smallest weight at most one sixteenth of the
 next one. When the upper tail exceeds one half, the lower-tail series is
 summed as well, so a tail such as 1 − 2.5 × 10<sup>−24</sup> keeps its digits. `tolerance_met` covers series
-truncation and the endpoints are evaluated in double precision. Positive
-finite thresholds with a normalized value below the normal double range or
+truncation and the endpoints are evaluated in double precision. The
+truncation interval applies in exact arithmetic even when the term limit
+is reached. Positive finite thresholds with a normalized value below the normal double range or
 at least $2^{26}$ return `numeric_limit` and the trivial probability
-interval if no terms were evaluated and the split bounds do not apply. The `log_guard_lower` and
-`log_guard_upper` fields widen the returned endpoints as a precision diagnostic.
+interval if no terms were evaluated and the split bounds do not apply.
+`quad_pvalue()` returns `NA` for `numeric_limit` thresholds.
+The `log_guard_lower` and `log_guard_upper` fields widen the returned
+endpoints as a precision diagnostic.
 `precision_limited` identifies when the log-scale reserve reaches the
 requested error budget. The `roundoff_certified` flag applies to exact
 support values and a one-weight chi-square with two degrees of freedom in
@@ -147,7 +150,9 @@ brackets. At 5%, the simulations rejected in 10,062 of 200,000 and 580 of
 make all
 ```
 
-The full rebuild uses R 4.5.2, mgcv 1.9-3 and CPython 3.13.14.
+Bare `make` runs the source-package check. The explicit rebuild above
+updates the validation tables and the demonstration files in the source tree.
+It uses R 4.5.2, mgcv 1.9-3 and CPython 3.13.14.
 It needs uv, make and a C/C++ toolchain for external baselines.
 The locked validation environment includes python-flint 0.9.0. The [comparison setup](../validation/setup-comparisons.sh) runs automatically.
 It keeps libraries, downloads and package check outputs in `.work/`. The
@@ -155,14 +160,16 @@ It keeps libraries, downloads and package check outputs in `.work/`. The
 methods and timing policies. `make check` runs the source-package check with
 no validation-tool downloads. It stages only the package source files so
 builds can run while a browser profile is active in `.work/`. With
-pdfLaTeX on the path, run
-`make CHECK_FLAGS= check` to include manual generation. Run `make test-build`
-for the isolation regression and `make test-browser` for the offline
-interface checks with local Chrome. The [R check workflow](.github/workflows/r-check.yml)
-covers the 4.1 series and current release.
+pdfLaTeX on the path, run `make CHECK_FLAGS= check` to include manual
+generation. Run `make test-browser` for the offline interface checks with
+local Chrome. After `make install`, compare the existing demonstration data
+with fresh R results using
+`R_LIBS_USER="$PWD/.work/library" Rscript --vanilla validation/build_presentation.R --verify`.
+The [R check workflow](../.github/workflows/r-check.yml) covers R 4.1.3
+and the current release. On release it also runs the CSV example with the installed package.
 
-A rebuild rewrites the timing and profiling columns (every `*_ms` and `*_sec`
-column, timed call counts, CPU shares, and the ratios and figures derived from
+A rebuild rewrites the timing columns (every `*_ms` and `*_sec`
+column, timed call counts, and the ratios and figures derived from
 them) with values from the current machine. On the pinned toolchain every
 accuracy column is reproduced exactly.
 

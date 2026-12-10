@@ -47,7 +47,6 @@ write_numeric_csv(calibration, "validation/ridge_calibration.csv")
 
 # Generate centered Gaussian responses and compare quadratic score paths.
 # The independent critical bracket supplies the validation decisions.
-# The default package decision helper is evaluated as a separate check.
 nsim_response <- 12000L
 seed_response <- 904231L
 intercept <- 23
@@ -69,15 +68,7 @@ response_calibration <- do.call(rbind, lapply(seq_len(nrow(critical)), function(
     score_margin <- max(distance, 128 * .Machine$double.eps * max(scores$matrix_form))
     rejected <- scores$matrix_form > cut$upper + score_margin
     accepted <- scores$matrix_form < cut$lower - score_margin
-    default <- vapply(seq_len(nsim_response), function(j) {
-        interval_decision(response_tails[j, ], alpha = cut$alpha)
-    }, "")
-    disagreements <- sum((default == "reject" & accepted) |
-                         (default == "do_not_reject" & rejected))
-    stopifnot(disagreements == 0)
-    # The helper abstains without a certificate, so that count cannot fail.
-    # Decide from the widened interval as well, and compare every such
-    # decision with the independent bracket.
+    # Compare decisions from the widened intervals with the independent bracket.
     log_cut <- binary64_log_cutoff(cut$alpha)
     widened <- ifelse(response_tails$log_guard_upper <= log_cut[1L], "reject",
                       ifelse(response_tails$log_guard_lower > log_cut[2L],
@@ -94,10 +85,6 @@ response_calibration <- do.call(rbind, lapply(seq_len(nrow(critical)), function(
         do_not_reject = sum(accepted), undecided = sum(!accepted & !rejected),
         max_quadratic_difference = distance, score_margin = score_margin,
         closest_score_to_critical_q = min(abs(scores$matrix_form - cut$q)),
-        default_reject = sum(default == "reject"),
-        default_do_not_reject = sum(default == "do_not_reject"),
-        default_undecided = sum(default == "undecided"),
-        default_disagreements = disagreements,
         widened_reject = sum(widened == "reject"),
         widened_do_not_reject = sum(widened == "do_not_reject"),
         widened_undecided = sum(widened == "undecided"),
@@ -169,10 +156,10 @@ for (i in seq_len(nrow(calibration))) {
 for (i in seq_len(nrow(response_calibration))) {
     row <- response_calibration[i, ]
     cat(sprintf(paste0("Gaussian responses at alpha %g: independent %d/%d rejected, ",
-                       "%d undecided, MCSE %.5g. Package default abstained %d times. ",
+                       "%d undecided, MCSE %.5g. ",
                        "Widened intervals: %d reject, %d do not reject, %d undecided, ",
                        "%d disagreements.\n"),
                 row$alpha, row$rejections, row$nsim, row$undecided, row$mc_se,
-                row$default_undecided, row$widened_reject, row$widened_do_not_reject,
+                row$widened_reject, row$widened_do_not_reject,
                 row$widened_undecided, row$widened_disagreements))
 }

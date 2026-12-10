@@ -22,7 +22,8 @@ quad_pvalue(q, weights, df = 1, log.p = FALSE, ...)
   the midpoint of the probability interval that \code{quad_tail} reports and
   warns if the requested relative error was not reached for some value of
   \code{q}. Call \code{quad_tail} directly to see the interval and the
-  stopping status.
+  stopping status. Thresholds with status \code{"numeric_limit"} warn and
+  return \code{NA} on either scale.
 }
 \value{
   A numeric vector with one probability, or log probability, per element of

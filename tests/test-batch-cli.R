@@ -1,15 +1,18 @@
 script <- system.file("scripts", "quad-tail-batch.R", package = "quadTail")
 stopifnot("batch command is installed" = nzchar(script))
 
-run_batch <- function(csv) {
+run_batch <- function(csv = NULL, arg = NULL) {
     input <- tempfile("score tests ", fileext = ".csv")
     output <- tempfile()
     errors <- tempfile()
     on.exit(unlink(c(input, output, errors)))
-    writeBin(charToRaw(enc2utf8(csv)), input)
+    if (!is.null(csv)) {
+        writeBin(charToRaw(enc2utf8(csv)), input)
+        arg <- input
+    }
     status <- system2(
         file.path(R.home("bin"), "Rscript"),
-        c("--vanilla", shQuote(script), shQuote(input)),
+        c("--vanilla", shQuote(script), shQuote(arg)),
         stdout = output, stderr = errors,
         env = paste0("R_LIBS=", shQuote(paste(.libPaths(), collapse = .Platform$path.sep)))
     )
@@ -23,13 +26,18 @@ csv <- paste(c(
     " \t ",
     '"6,000",2.9;3,0002,2,',
     '"1,220","1,200;1,200",0003,1;3,screen C',
-    "1e11,1,range-limit,1,screen D"
+    "15,1e-10;1e-9;1e-8;1;2;3,no-resolution,1,screen D"
 ), collapse = "\r\n")
 run <- run_batch(csv)
-stopifnot(run$status == 0L, !length(run$errors))
+stopifnot(
+    run$status == 2L,
+    length(run$errors) == 1L,
+    grepl("No p-value for 1 test", run$errors, fixed = TRUE),
+    grepl("numeric_limit", run$errors, fixed = TRUE)
+)
 out <- read.csv(text = run$output, colClasses = c(test_id = "character"))
 stopifnot(
-    identical(out$test_id, c('0001, "replicate"', "0002", "0003", "range-limit")),
+    identical(out$test_id, c('0001, "replicate"', "0002", "0003", "no-resolution")),
     identical(out$status, c("converged", "converged", "exact", "numeric_limit")),
     identical(out$tolerance_met, c(TRUE, TRUE, TRUE, FALSE)),
     identical(out$precision_limited, c(FALSE, FALSE, FALSE, TRUE))
@@ -48,6 +56,7 @@ stopifnot(
     all(abs(out$log_upper[1:3] - reference) < 2e-8),
     all(abs(log(out$p_upper[c(1, 3)]) - reference[c(1, 3)]) < 2e-8),
     out$p_upper[2] == 0,
+    is.na(out$p_upper[4]),
     out$log_lower[4] == -Inf,
     out$log_upper[4] == 0
 )
@@ -119,3 +128,8 @@ expect_error(c(paste0(header, ",WEIGHTS"), "a,10,1,2"),
              "line 1, column 4", "duplicate")
 expect_error(c(header, "a,1e-400,2"),
              "line 2, column 'statistic'", "outside the double-precision range")
+
+run <- run_batch(arg = "--help")
+stopifnot(run$status == 1L, !length(run$output), length(run$errors) == 1L,
+          grepl("Expected a CSV file path", run$errors, fixed = TRUE),
+          grepl("INPUT.csv", run$errors, fixed = TRUE))

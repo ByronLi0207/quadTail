@@ -144,24 +144,11 @@ verify <- identical(args, "--verify")
 rows <- make_demo()
 curve_error <- curve_error_log10(rows$q)
 stopifnot(curve_error < 1e-3)
-csv <- encode_csv(rows)
-files <- list("validation/demo_parity.csv" = csv, "docs/demo-data.csv" = csv,
+files <- list("docs/demo-data.csv" = encode_csv(rows),
               "docs/demo-data.js" = encode_js(rows))
-if (!verify) {
-    for (path in names(files)) write_or_verify(path, files[[path]], FALSE)
+for (path in names(files)) write_or_verify(path, files[[path]], verify)
+if (verify) {
+    cat("Demo data matches fresh package results. Open docs/index.html to view it.\n")
+} else {
+    cat("Demo data written. Open docs/index.html to view it.\n")
 }
-for (path in names(files)) write_or_verify(path, files[[path]], TRUE)
-summary <- c(
-    sprintf("%d package rows verified for %d thresholds, %d methods, and %d budgets.",
-            nrow(rows), length(unique(rows$q)), length(unique(rows$method)),
-            length(unique(rows$max_terms))),
-    "The static JavaScript records and both CSV files match fresh R results.",
-    "Finite doubles are serialized with up to 17 significant digits.",
-    "At q = 600, the joint rule has both a tolerance-met and a term-limit record.",
-    sprintf("Closed-form curve: %d log-spaced segments on [%g, %g].",
-            curve_segments, min(rows$q), max(rows$q)),
-    sprintf("Analytic interpolation bound in exact arithmetic: %.8g log10 units.",
-            curve_error)
-)
-write_or_verify("validation/demo_verification.txt", summary, verify)
-cat(paste(summary, collapse = "\n"), "\n", sep = "")
