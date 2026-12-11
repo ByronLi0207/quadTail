@@ -228,19 +228,29 @@ skat_scan_text <- function(x, column, fail, required = TRUE) {
     x
 }
 
-skat_scan_numbers <- function(x, column, fail, lower, upper = Inf, allow_subnormal = FALSE) {
+skat_scan_numbers <- function(x, column, fail, lower, upper = Inf, allow_subnormal = FALSE,
+                              allow_missing = FALSE) {
+    if (allow_missing && is.logical(x) && all(is.na(x)) && is.null(dim(x))) x <- as.numeric(x)
     if (!is.null(dim(x)) || !(is.character(x) || (is.numeric(x) && !is.complex(x)))) {
         fail(1L, column, "use a number with a decimal point.")
     }
-    if (is.character(x)) {
-        x <- tryCatch(csv_numbers(x, seq_along(x), column, allow_subnormal = allow_subnormal),
-                      error = function(e) {
-                          problem <- conditionMessage(e)
-                          row <- as.integer(sub("^line ([0-9]+),.*", "\\1", problem))
-                          fail(row, column, sub("^line [0-9]+, column '[^']+': ", "", problem))
-                      })
+    rows <- seq_along(x)
+    if (allow_missing) {
+        missing <- is.na(x) & !is.nan(x)
+        if (is.character(x)) missing <- missing | toupper(trimws(x)) %in% c("", "NA", "N/A")
+        rows <- rows[!missing]
     }
-    bad <- which(!is.finite(x) | x < lower | x > upper)
+    if (is.character(x)) {
+        values <- rep(NA_real_, length(x))
+        values[rows] <- tryCatch(csv_numbers(x[rows], rows, column, allow_subnormal = allow_subnormal),
+                                error = function(e) {
+                                    problem <- conditionMessage(e)
+                                    row <- as.integer(sub("^line ([0-9]+),.*", "\\1", problem))
+                                    fail(row, column, sub("^line [0-9]+, column '[^']+': ", "", problem))
+                                })
+        x <- values
+    }
+    bad <- rows[which(!is.finite(x[rows]) | x[rows] < lower | x[rows] > upper)]
     if (length(bad)) {
         range <- if (is.finite(upper)) paste(lower, "and", upper) else paste(lower, "and infinity")
         fail(bad[1L], column, paste0("enter a finite number between ", range, "."))
@@ -382,6 +392,11 @@ skat_scan_export_command <- function(args, announce = TRUE, require_cutoff = FAL
                                allow_subnormal = TRUE)
     archived_q <- archive[["statistic"]]
     if (!is.null(archived_q)) archived_q <- skat_scan_numbers(archived_q, "statistic", archive_fail, 0)
+    marker_counts <- workflow_marker_counts(names(archive), function(column, label) {
+        value <- archive[[column]]
+        if (is.factor(value)) value <- as.character(value)
+        skat_scan_numbers(value, label, archive_fail, -Inf, allow_subnormal = TRUE, allow_missing = TRUE)
+    }, archive_fail)
 
     fail <- problem("sets")
     sets <- skat_scan_table(scan[["sets"]], "variant_id", aliases, fail)
@@ -493,6 +508,7 @@ skat_scan_export_command <- function(args, announce = TRUE, require_cutoff = FAL
         missing <- is.na(result$old_p_method) | !nzchar(trimws(result$old_p_method))
         result$old_p_method[missing] <- old_method
     }
+    for (column in names(marker_counts)) result[[column]] <- marker_counts[[column]]
     result <- cbind(result, as.data.frame(context), sample_count = n)
     for (column in names(threshold)) result[[column]] <- workflow_threshold_text(threshold[[column]])
     workflow_write(output, result)

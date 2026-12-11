@@ -58,6 +58,23 @@ workflow_threshold_text <- function(value) {
     if (as.numeric(short) == value) short else sprintf("%.17g", value)
 }
 
+workflow_marker_counts <- function(columns, parse, fail) {
+    labels <- c(n.marker.all = "N.Marker.All", n.marker.test = "N.Marker.Test")
+    fields <- intersect(names(labels), columns)
+    counts <- setNames(lapply(fields, function(column) {
+        label <- labels[[column]]
+        values <- parse(column, label)
+        bad <- which(values < 0 | values != trunc(values) | values >= 2^53)
+        if (length(bad)) fail(bad[1L], label, "enter the original nonnegative whole marker count below 2^53.")
+        values
+    }), labels[fields])
+    if (length(counts) == 2L) {
+        bad <- which(counts$N.Marker.Test > counts$N.Marker.All)
+        if (length(bad)) fail(bad[1L], "N.Marker.Test", "use the original count. It cannot exceed N.Marker.All.")
+    }
+    counts
+}
+
 workflow_scan_threshold <- function(columns, fail) {
     fields <- c("scan_cutoff", "scan_alpha", "scan_planned_tests")
     saved <- intersect(fields, names(columns))

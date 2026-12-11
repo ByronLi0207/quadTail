@@ -1,3 +1,6 @@
 export(quad_pvalue)
 export(quad_tail)
 export(quad_weights)
+export(open_ssd_with_ids)
+export(save_ssd_scan)
+export(save_dosage_scan)

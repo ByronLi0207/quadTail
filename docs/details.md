@@ -323,16 +323,45 @@ The handoff starts with the counts, cutoff source, model and units. Here are the
 | 00004104 | SYNGENE002 | pLoF+missense | 3.16109e-07 | 2.15219e-07 | at or below | at or below |
 | 00004101 | SYNGENE001 | pLoF | 9.36752e-07 | 9.21448e-07 | at or below | at or below |
 
-To convert an earlier SSD scan, source the example script in R and use `save_ssd_scan()`. Supply the original `SKAT.SSD.All()$results` table, the selected `SetID`, `gene` and `mask` columns, the original null model, the open SSD and the original sample IDs in SSD row order. Keep `SetID` as text. If SKAT stripped leading zeros, use the complete results in SSD order and the original SSD info file to restore the keys. The example reads each selected set by its SSD index and keeps its p-value and original ID. [SKAT scan results](https://search.r-project.org/CRAN/refmans/SKAT/html/SKAT.SSD.All.html) and [SSD genotype reader](https://search.r-project.org/CRAN/refmans/SKAT/html/Get_Genotypes_SSD.html)
+### Save an earlier SKAT scan
+
+Use the installed R functions to save one local RDS file from an earlier continuous weighted linear SKAT scan with rho equal to zero. Set `metadata` as [described above](#export-a-saved-skat-scan), including the trait unit, original model and cutoff or test plan. `selected` has one row per chosen test with text `SetID`, `gene` and `mask`. Use the original results table with `SetID` and `P.value`. Add the original `Q` at full precision when available.
+
+For an SSD scan, keep the original SSD and info files, `SKAT.SSD.All()$results`, and sample IDs in SSD/FAM order. Use the complete results in SSD order if SKAT stripped leading zeros. If IDs collided, restore the original text IDs in the complete table before saving. [SKAT scan results](https://search.r-project.org/CRAN/refmans/SKAT/html/SKAT.SSD.All.html)
 
 ```r
-source("examples/skat-ssd-scan.R")
-ssd <- open_ssd_with_ids("original.ssd", "original.info")
-save_ssd_scan(scan_results, selected, null_model, ssd, sample_id, metadata, "weekly-scan.rds")
+ssd <- quadTail::open_ssd_with_ids("original.ssd", "original.info")
+quadTail::save_ssd_scan(scan_results, selected, null_model, ssd, sample_id, metadata, "weekly-scan.rds")
 SKAT::Close_SSD()
 ```
 
-The SSD example assumes complete minor-allele calls, default Beta(1, 25) weights and no dropped variants in the selected masks. For imputed dosages or a scan with other variant settings, save the prepared dosages, retained variants and weights from that run as described above.
+The SSD path uses complete minor allele calls, default Beta(1, 25) weights and all variants in each chosen set. For imputed doses, variant filtering or custom weights, use the exact matrix and retained variants from the original scan. Give the matrix its original sample and variant names. In the `sets` table, use `test_id` (or `SetID`) and `variant_id`. Include `dosage_weight` with the original per-variant dosage multipliers when they differ from the default.
+
+```r
+quadTail::save_dosage_scan(scan_results, selected, null_model, dosage, sets, metadata, "weekly-scan.rds")
+```
+
+The [synthetic ApoB example](../examples/skat-apob-scan.R) uses 1,024 samples, 480 variants and 160 masks. ApoB is in mg/dL, age is in years and dosage is in minor allele copies. It fills 1.8% of the dosage cells with their variant means. The original plan uses alpha 0.05 over 24,000 tests. Run from a local clone with quadTail and SKAT installed.
+
+```sh
+Rscript --vanilla examples/skat-apob-scan.R apob-weekly.rds
+Rscript --vanilla inst/scripts/quad-tail-batch.R --skat-scan-review --markdown --focus apob-weekly.rds apob-handoff.md
+```
+
+```text
+Saved 160 SKAT tests from 1024 synthetic samples (1.8% of dosage cells imputed).
+Wrote apob-weekly.rds
+Review: 6 at or below cutoff, 154 above cutoff, 0 need review (cutoff 2.0833333333333334e-06).
+Wrote apob-handoff.md
+```
+
+The first handoff row is shown below. The report records the original cutoff, trait unit, model, dosage scale and weights above the table.
+
+| Test ID | Gene | Mask | Old p | Upper p bound | Old call | New call |
+| --- | --- | --- | --- | --- | --- | --- |
+| 00007101 | SYNLIP001 | pLoF | 4.50716e-33 | 4.50716e-33 | at or below | at or below |
+
+For a full review CSV, omit `--markdown --focus` and give a CSV output path. The file carries `N.Marker.All` and `N.Marker.Test` when saved in the old results. These are the original number of variants in the set and the number used in the test. For example, `00007102` has six in the set and five in the test. In Excel, import `test_id` as text to keep its leading zeros.
 
 ## See the tail plot
 

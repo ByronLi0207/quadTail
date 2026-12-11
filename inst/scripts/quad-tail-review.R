@@ -226,6 +226,14 @@ review_command <- function(args, from_scan = FALSE) {
     for (column in intersect(names(metadata), numeric_columns)) {
         metadata[[column]] <- review_numbers(batch, column, missing_p, allow_subnormal = TRUE)
     }
+    marker_counts <- workflow_marker_counts(names(metadata), function(column, label) {
+        review_numbers(batch, column, missing_p, allow_subnormal = TRUE)
+    }, function(row, column, detail) workflow_error(batch$path, batch$lines[row], column, detail))
+    if (length(marker_counts)) {
+        positions <- match(workflow_name(names(marker_counts)), names(metadata))
+        metadata[positions] <- marker_counts
+        names(metadata)[positions] <- names(marker_counts)
+    }
 
     scan_fields <- intersect(c("scan_cutoff", "scan_alpha", "scan_planned_tests"), names(metadata))
     saved_values <- setNames(lapply(scan_fields, function(column) {

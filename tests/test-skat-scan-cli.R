@@ -139,6 +139,7 @@ check_skat_scan_cli <- function() {
               identical(bytes(report)[1:3], as.raw(c(239, 187, 191))))
     lines <- readLines(stdout)
     direct <- read_result(report)
+    marker_columns <- c("N.Marker.All", "N.Marker.Test")
     cutoff <- 0.05 / 20000
     stopifnot(grepl("^Review: 0 at or below cutoff, 2 above cutoff, 0 need review \\(cutoff 2\\.5e-0?6\\)\\.$",
                     lines[1L]),
@@ -149,7 +150,8 @@ check_skat_scan_cli <- function() {
               all(abs(as.numeric(direct$review_cutoff) / cutoff - 1) < 1e-12),
               all(direct$review_cutoff_source == "scan_alpha_and_planned_tests"),
               identical(direct$review_result, ifelse(expected_tail <= cutoff, "at or below cutoff", "above cutoff")),
-              identical(direct$old_call, c("at or below", "above")), identical(direct$call_changed, c("TRUE", "FALSE")))
+              identical(direct$old_call, c("at or below", "above")), identical(direct$call_changed, c("TRUE", "FALSE")),
+              !any(marker_columns %in% names(direct)))
 
     stopifnot("direct Markdown keeps the altered call and original units" =
                   run_review(handoff, c("--markdown", "--focus")) == 0L)
@@ -172,6 +174,35 @@ check_skat_scan_cli <- function() {
     separate <- file.path(work, "separate review.csv")
     stopifnot(file.copy(stdout, tails), run(c("--review", output, tails, separate)) == 0L,
               identical(read_result(separate), direct))
+
+    with_counts <- planned
+    tested <- as.integer(table(factor(sets$test_id, levels = ids)))
+    with_counts$archive[[" N.MARKER.ALL "]] <- c("1,250", "6")
+    with_counts$archive$N.Marker.Test <- tested
+    with_counts$archive <- with_counts$archive[2:1, ]
+    saveRDS(with_counts, input)
+    stopifnot(run_review(report) == 0L)
+    counted <- read_result(report)
+    index <- match(counted$test_id, ids)
+    stopifnot("review keeps the original counts by ID under their SKAT column names" =
+                  identical(as.numeric(counted$N.Marker.All), c(1250, 6)[index]) &&
+                  identical(as.integer(counted$N.Marker.Test), tested[index]) &&
+                  identical(counted[setdiff(names(counted), marker_columns)], direct),
+              "marker counts stay out of the narrow handoff table" =
+                  run_review(handoff, c("--markdown", "--focus")) == 0L &&
+                  identical(readLines(handoff, encoding = "UTF-8"), lines),
+              "separate export and review preserve the same counts" =
+                  run_export() == 0L && run(output) == 0L && file.copy(stdout, tails, overwrite = TRUE) &&
+                  run(c("--review", output, tails, separate)) == 0L && identical(read_result(separate), counted))
+
+    with_counts$archive[[" N.MARKER.ALL "]] <- c("", "N/A")
+    with_counts$archive$N.Marker.Test[1L] <- NA
+    saveRDS(with_counts, input)
+    stopifnot(run_review(report) == 0L)
+    incomplete <- read_result(report)
+    stopifnot("review drops all-empty marker columns and keeps partial ones" =
+                  !"N.Marker.All" %in% names(incomplete) &&
+                  identical(incomplete$N.Marker.Test[match(ids, incomplete$test_id)], c("2", "")))
 
     explicit <- planned
     explicit$metadata[[" Cutoff "]] <- 0.5
@@ -238,6 +269,14 @@ check_skat_scan_cli <- function() {
     bad <- scan
     bad$archive$Q[2L] <- bad$archive$Q[2L] + 1
     expect_failure(bad, c("(archive)", "row 2, column 'statistic'", "Q does not match"))
+    bad <- scan
+    bad$archive$N.Marker.All <- c("", "1,25")
+    expect_failure(bad, c("(archive)", "row 2, column 'N.Marker.All'", "standard thousands grouping"))
+    bad$archive$N.Marker.All <- c(NA, 1.5)
+    expect_failure(bad, c("(archive)", "row 2, column 'N.Marker.All'", "nonnegative whole marker count"))
+    bad$archive$N.Marker.All <- c(2, 1)
+    bad$archive$N.Marker.Test <- c(2, 2)
+    expect_failure(bad, c("(archive)", "row 2, column 'N.Marker.Test'", "cannot exceed N.Marker.All"))
     bad <- scan
     bad$sets$variant_id[1L] <- "rs_demo_missing"
     expect_failure(bad, c("(sets)", "row 1, column 'variant_id'", "rs_demo_missing", "matching column"))

@@ -43,7 +43,7 @@ Run the `Rscript` commands in a shell from the root of a local clone.
 
 In R, `quad_pvalue()` returns the midpoint of the p-value interval. The batch CSV reports the upper endpoint as `p_upper` and includes both endpoints on the log scale.
 
-To recheck p-values from an earlier SKAT scan, [export the saved scan](docs/details.md#export-a-saved-skat-scan), then [review it at the original cutoff](docs/details.md#review-at-the-original-scan-cutoff). [Run the saved-scan review in one command](docs/details.md#review-a-saved-skat-scan-in-one-command).
+To recheck p-values from an earlier SKAT scan, [save the original scan files](docs/details.md#save-an-earlier-skat-scan), [export the saved scan](docs/details.md#export-a-saved-skat-scan), then [review it at the original cutoff](docs/details.md#review-at-the-original-scan-cutoff). [Run the saved-scan review in one command](docs/details.md#review-a-saved-skat-scan-in-one-command).
 
 ## Inputs and limits
 
