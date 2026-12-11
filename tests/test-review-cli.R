@@ -378,6 +378,141 @@ check_review_cli <- function() {
             run(report) == 0L && !length(readLines(stderr)) &&
             all(c("region", "skat\u00a0q", "eigen\u202fvalues") %in% names(read_report(report)))
     )
+
+    items <- file.path(work, "weekly-item-review.tsv")
+    write_utf8(c(
+        "Test ID\tTest Statistic\tEigenvalues\tdf\tItem Code\tLanguage Pair\tReported p-value\tP-value Cutoff",
+        "0017\t15.25\t0.75;1.25\t2;2\tR7-041\tEN/FR\t0.012\t0.01",
+        "0018\t11.50\t0.75;1.25\t2;2\tR7-052\tEN/FR\t0.009\t0.01",
+        "0019\t6.00\t1;1\t2;2\tM7-114\tEN/FR\t0.21\t0.01"
+    ), items)
+    stopifnot("a weekly tab-separated item export runs as a batch" = run_cli(items) == 0L,
+              file.copy(stdout, tails, overwrite = TRUE),
+              "the review accepts the original TSV and the tail CSV" = run_args(c(items, tails, report)) == 0L)
+    reviewed <- read_report(report)
+    stopifnot(
+        "item codes and changed calls are preserved from a TSV" =
+            identical(reviewed$test_id, c("0017", "0018", "0019")) &&
+            identical(reviewed[["item code"]], c("R7-041", "R7-052", "M7-114")) &&
+            all(reviewed$review_cutoff == 0.01) &&
+            identical(reviewed$review_result, c("at or below cutoff", "above cutoff", "above cutoff")) &&
+            identical(reviewed$call_changed, c(TRUE, TRUE, FALSE))
+    )
+
+    edge_tsv <- file.path(work, "edge.TSV")
+    write_tsv <- function(lines) {
+        writeBin(charToRaw(enc2utf8(paste0(paste(lines, collapse = "\r\n"), "\r\n"))), edge_tsv)
+    }
+    write_tsv(c(
+        paste(c("\ufefftest_id", "Test ID", "Region", "statistic", "Test Statistic", "weights", "Eigenvalues",
+                "df", "Degrees of Freedom", "Note", "old_p_value", "Reported p-value", "scan_cutoff",
+                "P-value Cutoff"), collapse = "\t"),
+        paste(c("00caf\u00e9", "wrong-id", "other-id", "1,250.5", "wrong-statistic", "500", "wrong-spectrum",
+                "2", "wrong-degree", '"\u00c9chelle\t""A"""', "", "wrong-previous-p", "0.25", "wrong-cutoff"),
+              collapse = "\t")
+    ))
+    stopifnot(run_cli(edge_tsv) == 0L, !length(readLines(stderr)),
+              file.copy(stdout, tails, overwrite = TRUE), run_args(c(edge_tsv, tails, report)) == 0L)
+    reviewed <- read_report(report)
+    stopifnot(
+        "one BOM/CRLF TSV row keeps Unicode and quoted tabs and gives exact headers precedence" =
+            identical(reviewed$test_id, "00caf\u00e9") && identical(reviewed$note, '\u00c9chelle\t"A"') &&
+            reviewed$statistic == 1250.5 && abs(reviewed$log_upper + 1.2505) < 1e-14 &&
+            reviewed$review_cutoff == 0.25 && reviewed$review_result == "above cutoff" &&
+            !"old_p_value" %in% names(reviewed)
+    )
+
+    write_tsv(c("test_id\tstatistic\tweights", "00caf\u00e9\t1250.5\t500", "\t\t"))
+    empty_report <- file.path(work, "empty row.csv")
+    stopifnot("the TSV review rejects an all-empty data row" =
+                  run_args(c(edge_tsv, tails, empty_report)) == 1L && !file.exists(empty_report) &&
+                  any(grepl("line 3, column 'test_id': empty test ID", readLines(stderr), fixed = TRUE)))
+
+    write_utf8(c("test_id,statistic,Q,weights,df,old_p_value,scan_cutoff",
+                 "0012,12,4,1,2,0.01,0.05"), batch)
+    stopifnot(run_cli(c("--batch-review", batch, report)) == 0L)
+    exact_stat <- read_report(report)
+    stopifnot(
+        "the review reports the exact statistic used in the tail calculation despite a conflicting Q" =
+            identical(exact_stat$statistic, 12L) && identical(exact_stat$q, 4L) &&
+            abs(exact_stat$p_upper - exp(-6)) < 1e-14
+    )
+
+    weekly_input <- file.path(work, "weekly export", "tails.csv")
+    dir.create(dirname(weekly_input))
+    write_utf8(c("test_id,statistic,weights,df,collection_date,old_p_value,scan_cutoff",
+                 "007004,15,0.75;1.25,2;2,2026-12-11,0.014,0.01",
+                 "007091,8,0.75;1.25,2;2,2026-12-11,0.005,0.01",
+                 "008012,5,0.75;1.25,2;2,2026-12-11,0.2,0.01"), weekly_input)
+    weekly_bytes <- read_bytes(weekly_input)
+    run_batch_review <- function(output, flags = character(), input = weekly_input) {
+        run_cli(c("--batch-review", flags, input, output))
+    }
+    stopifnot("a single weekly export is enough to recompute the review" =
+                  run_batch_review(report) == 0L)
+    fresh <- read_report(report)
+    q <- c(15, 8, 5)
+    expected <- 2.5 * exp(-q / 2.5) - 1.5 * exp(-q / 1.5)
+    stopifnot(
+        identical(fresh$test_id, c("007004", "007091", "008012")),
+        max(abs(fresh$p_upper / expected - 1)) < 1e-8,
+        identical(fresh$review_result, c("at or below cutoff", "above cutoff", "above cutoff")),
+        identical(fresh$call_changed, c(TRUE, TRUE, FALSE)),
+        identical(weekly_bytes, read_bytes(weekly_input)),
+        run_cli(weekly_input) == 0L, file.copy(stdout, tails, overwrite = TRUE),
+        run_args(c(weekly_input, tails, bad_output)) == 0L,
+        "the single-input CSV has the same results as the two-file review" =
+            identical(read_bytes(report), read_bytes(bad_output))
+    )
+    stopifnot(run_batch_review(markdown, c("--markdown", "--focus")) == 0L)
+    table <- readLines(markdown, encoding = "UTF-8")
+    rows <- table[startsWith(table, "| 0")]
+    stopifnot("the handoff cites the original batch and keeps both changes" =
+                  all(c("**Batch file** tails.csv", "**Collection date** 2026-12-11") %in% table) &&
+                  length(rows) == 2L && startsWith(rows[1L], "| 007004 |") &&
+                  startsWith(rows[2L], "| 007091 |") && !any(startsWith(table, "**Tail file**")))
+
+    weekly_tsv <- file.path(work, "weekly export.tsv")
+    writeBin(charToRaw(enc2utf8(paste0(
+        "\ufefftest_id\tTest ID\tGene\tstatistic\tweights\tdf\tstation_id\told_p_value\tscan_cutoff\r\n",
+        "0007\u03b2\tOLD-1\tOLD-2\t10\t1\t2\tCaf\u00e9 | Est\t\t0.01\r\n"
+    ))), weekly_tsv)
+    stopifnot(run_batch_review(report, input = weekly_tsv) == 0L)
+    single <- read_report(report)
+    stopifnot(
+        "a single BOM and CRLF TSV row uses the exact ID and tolerates a blank old p" =
+            identical(single$test_id, "0007\u03b2") && !"old_p_value" %in% names(single) &&
+            abs(single$p_upper - exp(-5)) < 1e-14,
+        run_batch_review(markdown, c("--markdown", "--focus"), weekly_tsv) == 0L
+    )
+    table <- readLines(markdown, encoding = "UTF-8")
+    stopifnot("the handoff preserves the TSV source and escapes UTF-8 metadata" =
+                  "**Batch file** weekly export.tsv" %in% table &&
+                  any(startsWith(table, "| 0007\u03b2 | Caf\u00e9 &#124; Est |")))
+
+    write_utf8(c("test_id,statistic,weights", '007004,"12,34",1'), batch)
+    previous_output <- read_bytes(report)
+    stopifnot("a wrong decimal convention leaves the existing report intact" =
+                  run_batch_review(report, input = batch) == 1L &&
+                  any(grepl(paste0(slash(batch), ": line 2, column 'statistic': invalid number"),
+                            slash(readLines(stderr)), fixed = TRUE)) &&
+                  identical(previous_output, read_bytes(report)))
+
+    long_input <- file.path(work, paste0(strrep("w", 251L), ".csv"))
+    if (suppressWarnings(file.create(long_input))) {
+        write_utf8(c("test_id,statistic,weights,df", "0007,10,1,2"), long_input)
+        stopifnot("a maximum-length source basename fits the private review directory" =
+                      run_batch_review(markdown, c("--markdown", "--focus"), long_input) == 0L,
+                  paste("**Batch file**", basename(long_input)) %in% readLines(markdown))
+    }
+
+    write_utf8(c("test_id,statistic,weights",
+                 "no_resolution,15,1e-10;1e-9;1e-8;1;2;3"), batch)
+    stopifnot(run_batch_review(markdown, c("--markdown", "--focus"), batch) == 0L)
+    stopifnot("numeric limits report the original source and produce an unresolved handoff" =
+                  any(startsWith(slash(readLines(stderr)), paste0("Warning: ", slash(batch), ":"))) &&
+                  any(endsWith(readLines(markdown),
+                               "| review needed (numeric_limit: outside the numerical range) |")))
 }
 
 check_review_cli()

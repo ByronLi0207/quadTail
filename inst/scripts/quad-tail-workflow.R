@@ -7,9 +7,10 @@ workflow_error <- function(path, line, column, detail) {
              error = function(e) stop(path, ": ", conditionMessage(e), call. = FALSE))
 }
 
-workflow_read <- function(path, required) {
+workflow_read <- function(path, required, delimiter = ",", read_path = path) {
+    format <- if (delimiter == "\t") "TSV" else "CSV"
     records <- tryCatch(
-        read_csv_lines(path),
+        read_csv_lines(read_path, delimiter),
         error = function(e) {
             advice <- if (inherits(e, "quadtail_csv_error")) "" else ". Check the input file."
             stop(path, ": ", conditionMessage(e), advice, call. = FALSE)
@@ -18,21 +19,21 @@ workflow_read <- function(path, required) {
     records <- drop_bom(records)
     fail <- function(line, column, detail) workflow_error(path, line, column, detail)
     fields <- function(line) {
-        tryCatch(csv_fields(records[line], line),
+        tryCatch(csv_fields(records[line], line, delimiter),
                  error = function(e) stop(path, ": ", conditionMessage(e), call. = FALSE))
     }
 
     invalid <- which(!validUTF8(records))[1L]
-    if (!is.na(invalid)) fail(invalid, 1L, "expected UTF-8 text. Save as UTF-8 CSV.")
-    lines <- which(nzchar(trimws(records)))
-    if (!length(lines)) fail(1L, 1L, "add a CSV header and at least one data row.")
+    if (!is.na(invalid)) fail(invalid, 1L, paste0("expected UTF-8 text. Save as UTF-8 ", format, "."))
+    lines <- csv_record_lines(records, delimiter)
+    if (!length(lines)) fail(1L, 1L, paste("add a", format, "header and at least one data row."))
     header_line <- lines[1L]
     original <- trimws(fields(header_line), whitespace = "[\\h\\v]")
     header <- workflow_name(original)
     if (any(!nzchar(header))) fail(header_line, which(!nzchar(header))[1L], "give each column a name.")
     duplicate <- anyDuplicated(header)
     if (duplicate) fail(header_line, duplicate, "rename or remove the duplicate column.")
-    csv_require_columns(header, required, header_line, fail)
+    csv_require_columns(header, required, header_line, fail, delimiter)
     if (length(lines) == 1L) fail(header_line + 1L, 1L, "add at least one data row.")
     lines <- lines[-1L]
     values <- vapply(lines, function(line) {
@@ -41,7 +42,9 @@ workflow_read <- function(path, required) {
             fail(line, header[length(row) + 1L], "missing field. Supply a field for each column.")
         }
         if (length(row) > length(header)) {
-            fail(line, length(header) + 1L, "extra field. Put quotes around fields containing commas.")
+            separators <- if (delimiter == "\t") "tabs" else "commas"
+            fail(line, length(header) + 1L,
+                 paste0("extra field. Put quotes around fields containing ", separators, "."))
         }
         row
     }, character(length(header)))

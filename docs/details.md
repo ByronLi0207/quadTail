@@ -101,6 +101,44 @@ The script writes the CSV to standard output in input order. `p_upper` is the up
 
 Use a unique `test_id` to match rows after sorting or joining the output. Include both cohort and region, for example `EUR:chr6:32576199-32610230` and `AFR:chr6:32576199-32610230`. Extra input columns are omitted from the output.
 
+### Review a tab-separated item export
+
+Use a `.tsv` filename for a UTF-8 tab-separated batch in the calculation and as the first input to `--review`. Use a decimal point in numbers and keep the tail output in CSV.
+
+```sh
+printf '%b\n' 'Test ID\tTest Statistic\tEigenvalues\tdf\tItem Code\tLanguage Pair\tReported p-value\tP-value Cutoff' \
+  '0017\t15.25\t0.75;1.25\t2;2\tR7-041\tEN/FR\t0.012\t0.01' \
+  '0018\t11.50\t0.75;1.25\t2;2\tR7-052\tEN/FR\t0.009\t0.01' \
+  '0019\t6.00\t1;1\t2;2\tM7-114\tEN/FR\t0.21\t0.01' > weekly-item-review.tsv
+Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' weekly-item-review.tsv > item-tails.csv
+Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' --review weekly-item-review.tsv item-tails.csv item-review.csv
+```
+
+```text
+Review: 1 at or below cutoff, 2 above cutoff, 0 need review (cutoff 0.01).
+Wrote item-review.csv
+```
+
+### Keep degrees of freedom from a retrieval export
+
+When `df` is absent, the batch accepts `Degrees of Freedom`. The satellite retrieval example uses one value per weight and reports the selected header on standard error.
+
+```sh
+cat > retrieval-week.csv <<'CSV'
+Test ID,Test Statistic,Eigenvalues,Degrees of Freedom,Reported p-value,P-value Cutoff
+RET-042,36,2;2,2;4,0.008,0.01
+RET-057,32,2;2,2;4,0.009,0.01
+RET-083,18,2;2,2;4,0.17,0.01
+CSV
+Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' retrieval-week.csv > retrieval-tails.csv
+Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' --review --markdown --focus retrieval-week.csv retrieval-tails.csv retrieval-handoff.md
+```
+
+| Test ID | Old p | Upper p bound | Old call | New call |
+| --- | --- | --- | --- | --- |
+| RET-042 | 0.008 | 0.0062322 | at or below | at or below |
+| RET-057 | 0.009 | 0.013754 | at or below | above |
+
 ### Review a weekly test bench export
 
 The review accepts `Reported p-value` for `old_p_value` and `P-value Cutoff` for `scan_cutoff` when the corresponding standard header is absent. Use the same saved cutoff on every row to compare the original and recomputed calls.
@@ -122,6 +160,25 @@ Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package
 | --- | --- | --- | --- | --- | --- |
 | 0031 | BENCH-07 | 0.014 | 0.00371812 | above | at or below |
 | 0035 | BENCH-12 | 0.009 | 0.0101068 | at or below | above |
+
+### Compute and review a weekly batch in one command
+
+Use `--batch-review` when IDs recur across exports. It computes tail bounds from the supplied CSV or TSV and writes a full CSV review. Add `--markdown --focus` for the handoff.
+
+```sh
+cat > current-week.csv <<'CSV'
+test_id,statistic,weights,df,collection_date,model,cohort,old_p_value,scan_cutoff
+007004,15,0.75;1.25,2;2,2026-12-11,Card-not-present residuals v2,New merchants,0.014,0.01
+007091,8,0.75;1.25,2;2,2026-12-11,Card-not-present residuals v2,Subscription merchants,0.005,0.01
+008012,5,0.75;1.25,2;2,2026-12-11,Card-not-present residuals v2,Marketplace merchants,0.2,0.01
+CSV
+Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' --batch-review --markdown --focus current-week.csv fresh-handoff.md
+```
+
+| Test ID | Old p | Upper p bound | Old call | New call |
+| --- | --- | --- | --- | --- |
+| 007004 | 0.014 | 0.00612878 | above | at or below |
+| 007091 | 0.005 | 0.0946636 | at or below | above |
 
 ## See what happens at the numerical limit
 

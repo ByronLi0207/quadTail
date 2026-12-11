@@ -4,8 +4,8 @@ stopifnot("batch command is installed" = nzchar(script))
 portable_path <- function(path) chartr("\\", "/", path)
 
 run_batch <- function(csv = NULL, args = character(), locale = NULL,
-                      launcher = shQuote(script)) {
-    input <- tempfile("score tests ", fileext = ".csv")
+                      launcher = shQuote(script), extension = ".csv") {
+    input <- tempfile("score tests ", fileext = extension)
     output <- tempfile()
     errors <- tempfile()
     on.exit(unlink(c(input, output, errors)))
@@ -98,6 +98,59 @@ stopifnot(run$status == 0L, !length(run$errors))
 default_df <- read.csv(text = run$output)
 stopifnot(abs(default_df$log_upper - pchisq(6, 2, lower.tail = FALSE,
                                            log.p = TRUE)) < 1e-12)
+
+retrieval <- run_batch(paste(c(
+    "Test ID,Test Statistic,Eigenvalues,Degrees of Freedom,Reported p-value,P-value Cutoff",
+    "RET-042,36,2;2,2;4,0.008,0.01",
+    "RET-057,32,2;2,2;4,0.009,0.01",
+    "RET-083,18,2;2,2;4,0.17,0.01"
+), collapse = "\n"))
+stopifnot("retrieval batch runs" = retrieval$status == 0L)
+retrieval_out <- read.csv(text = retrieval$output)
+stopifnot(
+    "retrieval export uses the supplied degrees of freedom" =
+        isTRUE(all.equal(retrieval_out$p_upper, pchisq(c(36, 32, 18) / 2, 6, lower.tail = FALSE))),
+    "retrieval review crosses the saved cutoff on the second test" =
+        identical(retrieval_out$p_upper <= 0.01, c(TRUE, FALSE, FALSE)),
+    any(grepl("df='Degrees of Freedom'", retrieval$errors, fixed = TRUE))
+)
+
+exact_df <- run_batch(paste0(
+    "\ufeffTest ID,Test Statistic,Eigenvalues,df,Degrees of Freedom,Degrees-of-Freedom\r\n",
+    'R\u00e9t-007,"1,250.5",500;500,2;4,,bad'
+), locale = "C")
+stopifnot("exact df ignores competing aliases" = exact_df$status == 0L)
+exact_out <- read.csv(text = exact_df$output, encoding = "UTF-8")
+stopifnot(
+    identical(exact_out$test_id, "R\u00e9t-007"),
+    abs(exact_out$p_upper - pchisq(1250.5 / 500, 6, lower.tail = FALSE)) < 1e-14,
+    any(grepl("df='df'", exact_df$errors, fixed = TRUE))
+)
+
+ambiguous_df <- run_batch(paste0(
+    "test_id,statistic,weights,Degrees of Freedom,Degrees-of-Freedom\n",
+    "ret-amb,32,2;2,2;4,1;1\n"
+))
+stopifnot(
+    "competing aliases without df fail on the header" = ambiguous_df$status == 1L,
+    !length(ambiguous_df$output),
+    any(grepl("line 1, column 'df': ambiguous aliases", ambiguous_df$errors, fixed = TRUE))
+)
+
+invalid_df <- c('""' = "missing value", '"2,5;4"' = "invalid number",
+                '"2;4;6"' = "expected one value or one per weight")
+for (field in names(invalid_df)) {
+    rejected_df <- run_batch(paste0(
+        "test_id,statistic,weights,Degrees of Freedom\n",
+        "ret-bad,32,2;2,", field, "\n"
+    ))
+    stopifnot(
+        "invalid supplied degrees of freedom fail on the source column" = rejected_df$status == 1L,
+        !length(rejected_df$output),
+        any(grepl(paste0("line 2, column 'degrees of freedom': ", invalid_df[[field]]),
+                  rejected_df$errors, fixed = TRUE))
+    )
+}
 
 run <- run_batch(paste(c(
     "test_id,statistic,weights,df",
@@ -416,4 +469,21 @@ local({
                 !grepl("line 1", run$errors, fixed = TRUE)
         )
     }
+})
+
+local({
+    run <- run_batch("Test ID\tTest Statistic\tEigenvalues\r\n0017\t12,5\t1\r\n", extension = ".tsv")
+    stopifnot("a decimal comma in a TSV is diagnosed rather than reinterpreted" =
+                  run$status == 1L && !length(run$output) &&
+                  grepl("line 2, column 'test statistic': invalid number", run$errors, fixed = TRUE))
+
+    run <- run_batch("Test ID\tRegion\tQ\tweights\r\n0017\tother\t4\t1\r\n", extension = ".tsv")
+    stopifnot("competing TSV aliases fail without a standard header" =
+                  run$status == 1L && !length(run$output) &&
+                  grepl("line 1, column 'test_id': ambiguous aliases", run$errors, fixed = TRUE))
+
+    run <- run_batch("test_id\tstatistic\tweights\tdf\r\nvalid\t24\t3\t2\r\n\t\t\t\r\n", extension = ".tsv")
+    stopifnot("a TSV row of empty fields is not silently skipped" =
+                  run$status == 1L && !length(run$output) &&
+                  grepl("line 3, column 'test_id': test ID is empty", run$errors, fixed = TRUE))
 })
