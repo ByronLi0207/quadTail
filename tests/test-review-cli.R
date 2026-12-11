@@ -27,7 +27,7 @@ check_review_cli <- function() {
         lines <- readLines(path, encoding = "UTF-8")
         lines[1L] <- sub("^\ufeff", "", lines[1L], useBytes = TRUE)
         read.csv(text = lines, check.names = FALSE, colClasses = c(test_id = "character"),
-                 encoding = "UTF-8")
+                 encoding = "UTF-8", na.strings = c("", "NA"))
     }
 
     stopifnot("review help documents the join arguments" = run_args("--help") == 0L,
@@ -76,8 +76,25 @@ check_review_cli <- function() {
             is.na(result$p_upper[5L]) && is.na(result$minus_log10_p_upper[5L]),
         all(result$review_alpha == 0.05), all(abs(result$review_cutoff - 0.01) < 1e-12),
         identical(result$review_result,
-                  c("at or below cutoff", "review needed", "review needed", "above cutoff", "review needed"))
+                  c("at or below cutoff", "review needed", "review needed", "above cutoff", "review needed")),
+        identical(result$old_call, c("at or below", "above", "above", "above", NA_character_)),
+        identical(result$call_changed, c(FALSE, NA, NA, FALSE, NA))
     )
+
+    stopifnot("focus keeps unresolved tests as well as selected tests" =
+                  run(markdown, c("--markdown", "--focus")) == 0L)
+    table <- readLines(markdown, encoding = "UTF-8")
+    rows <- table[startsWith(table, "|")]
+    # The probability is below the double range. Compare its displayed log value.
+    upper_text <- trimws(strsplit(rows[3L], "|", fixed = TRUE)[[1L]][6L])
+    parts <- as.numeric(strsplit(upper_text, "e", fixed = TRUE)[[1L]])
+    stopifnot(length(rows) == 6L,
+              "focus prints a nonzero underflowed bound" =
+                  length(parts) == 2L && abs(log(parts[1L]) + parts[2L] * log(10) + 800) < 1e-5,
+              !any(startsWith(rows, "| 0002 |")),
+              all(vapply(c("0001&#124;A", "0005", "0004", "0003"),
+                         function(id) any(startsWith(rows, paste0("| ", id, " |"))), TRUE)),
+              any(endsWith(table, "Showing 4 of 5 tests.")))
 
     stopifnot("Markdown command succeeds" = run(markdown, "--markdown") == 0L)
     table <- readLines(markdown, encoding = "UTF-8")
@@ -125,16 +142,17 @@ check_review_cli <- function() {
     stopifnot("review accepts a plain batch and a subnormal upper probability" = run(report) == 0L)
     subnormal <- read_report(report)
     stopifnot(subnormal$statistic == 1489, subnormal$p_upper > 0,
-              subnormal$p_upper < .Machine$double.xmin, subnormal$review_cutoff == 0.05)
+              subnormal$p_upper < .Machine$double.xmin, subnormal$review_cutoff == 0.05,
+              !any(c("old_call", "call_changed") %in% names(subnormal)))
     stopifnot("Markdown omits absent SKAT fields for a plain batch" = run(markdown, "--markdown") == 0L,
               "| test_id | Upper p | New call |" %in% readLines(markdown, encoding = "UTF-8"))
 
     write_utf8(bom(c(
-        "test_id,statistic,weights,df,gene,mask,old_p_value,model,phenotype_unit",
-        "0001,30,1,2,GENE01,pLoF,3e-7,LDL_C ~ age_years,mg/dL",
+        "test_id,statistic,weights,df,gene,mask,old_p_value,model,phenotype_unit,scan_id,old_p_method,skat_version",
+        "0001,30,1,2,GENE01,pLoF,3e-7,LDL_C ~ age_years,mg/dL,000042,Davies,2.2.5",
         "",
-        "0002,24,1,2,GENE02,pLoF,2.5e-6,LDL_C ~ age_years,mg/dL",
-        "0003,10,1,2,GENE03,pLoF,0.006,LDL_C ~ age_years,mg/dL"
+        "0002,24,1,2,GENE02,pLoF,2.5e-6,LDL_C ~ age_years,mg/dL,000042,Davies,2.2.5",
+        "0003,10,1,2,GENE03,pLoF,0.006,LDL_C ~ age_years,mg/dL,000042,Davies,2.2.5"
     )), batch)
     stopifnot("the batch command generates the tail CSV" = run_cli(batch) == 0L,
               file.copy(stdout, tails, overwrite = TRUE))
@@ -150,11 +168,36 @@ check_review_cli <- function() {
         identical(fixed$test_id, c("0001", "0002", "0003")),
         max(abs(fixed$p_upper / reference - 1)) < 1e-12,
         identical(fixed$review_result, c("at or below cutoff", "above cutoff", "above cutoff")),
+        identical(fixed$old_call, c("at or below", "at or below", "above")),
+        identical(fixed$call_changed, c(FALSE, TRUE, FALSE)),
         all(fixed$review_cutoff == 0.05 / 20000), !"review_alpha" %in% names(fixed),
         grepl("1 at or below cutoff, 2 above cutoff, 0 need review (cutoff 2.5e-6)",
               summary[1L], fixed = TRUE),
         identical(slash(summary[2L]), paste("Wrote", slash(report)))
     )
+
+    stopifnot("focus accepts the archived cutoff" =
+                  run(markdown, c("--cutoff", "2.5e-6", "--focus", "--markdown")) == 0L)
+    table <- readLines(markdown, encoding = "UTF-8")
+    rows <- table[startsWith(table, "|")]
+    metadata <- c("**Batch file** batch.csv", "**Tail file** tails.csv", "**Scan ID** 000042",
+                  "**Old p method** Davies", "**SKAT version** 2.2.5", "**Trait unit** mg/dL",
+                  paste("**quadTail version**", packageVersion("quadTail")))
+    stopifnot("focus retains a change to above the cutoff" =
+                  identical(rows[1L], "| Test ID | Gene | Mask | Old p | Upper p bound | Old call | New call |"),
+              length(rows) == 4L, startsWith(rows[3L], "| 0001 |"), startsWith(rows[4L], "| 0002 |"),
+              any(endsWith(table, "1 of 3 comparable calls changed. Showing 2 of 3 tests.")),
+              all(vapply(metadata, function(value) sum(table == value) == 1L, TRUE)),
+              all(match(metadata, table) < match(rows[1L], table)))
+
+    stopifnot("focus handles a scan with no selected, changed, or unresolved rows" =
+                  run(markdown, c("--cutoff", "1e-9", "--markdown", "--focus")) == 0L)
+    table <- readLines(markdown, encoding = "UTF-8")
+    stopifnot(any(endsWith(table, "Showing 0 of 3 tests.")),
+              "No tests to hand off." %in% table, !any(startsWith(table, "|")),
+              "focus requires Markdown output" = run(bad_output, "--focus") == 1L,
+              !file.exists(bad_output),
+              any(grepl("--focus with --markdown", readLines(stderr), fixed = TRUE)))
     stopifnot("Markdown accepts the same cutoff" =
                   run(markdown, c("--cutoff", "2.5e-6", "--markdown")) == 0L)
     table <- readLines(markdown, encoding = "UTF-8")
@@ -184,7 +227,8 @@ check_review_cli <- function() {
                   run(bad_output, c("--cutoff", "0.1", "--cutoff", "0.2")) == 1L,
               !file.exists(bad_output), any(grepl("only once", readLines(stderr), fixed = TRUE)))
     stopifnot("review help describes the fixed cutoff" = run_args("--help") == 0L,
-              any(grepl("--cutoff", readLines(stdout), fixed = TRUE)))
+              any(grepl("--cutoff", readLines(stdout), fixed = TRUE)),
+              any(grepl("--focus", readLines(stdout), fixed = TRUE)))
 }
 
 check_review_cli()

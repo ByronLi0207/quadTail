@@ -236,16 +236,18 @@ if (length(args) == 1L && args %in% c("--help", "-h")) {
                  "", "Use --max-terms N to raise the series limit for term_limit rows.",
                  "Use --details to append the reported term count as the terms column.",
                  "", "Use --skat-export --help for a continuous SKAT export.",
+                 "Use --skat-scan-export --help to export an existing continuous SKAT scan.",
                  "Use --review --help to join batch input and results."))
     quit(save = "no", status = 0L)
 }
-if (length(args) && args[1L] %in% c("--skat-export", "--review")) {
+if (length(args) && args[1L] %in% c("--skat-export", "--skat-scan-export", "--review")) {
     status <- tryCatch({
         scripts <- system.file("scripts", package = "quadTail", mustWork = TRUE)
         source(file.path(scripts, "quad-tail-workflow.R"), local = TRUE)
-        if (args[1L] == "--skat-export") {
+        if (args[1L] %in% c("--skat-export", "--skat-scan-export")) {
             source(file.path(scripts, "quad-tail-skat.R"), local = TRUE)
-            skat_export_command(args[-1L])
+            if (args[1L] == "--skat-export") skat_export_command(args[-1L]) else
+                skat_scan_export_command(args[-1L])
         } else {
             source(file.path(scripts, "quad-tail-review.R"), local = TRUE)
             review_command(args[-1L])

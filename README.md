@@ -41,7 +41,7 @@ Run the `Rscript` commands in a shell from the root of a local clone.
 | Run the sample CSV | `Rscript --vanilla inst/scripts/quad-tail-batch.R examples/score-tests.csv` | [CSV format](docs/details.md#run-score-tests-from-a-csv) |
 | Compare SAT coaching effects | `Rscript --vanilla inst/scripts/quad-tail-batch.R examples/coaching-q.csv` | [SAT coaching trials](docs/case-sat-coaching.md) |
 
-[Review at the original scan cutoff](docs/details.md#review-at-the-original-scan-cutoff).
+[Review at the original scan cutoff](docs/details.md#review-at-the-original-scan-cutoff) or [export a saved SKAT scan](docs/details.md#export-a-saved-skat-scan).
 
 ## Inputs and limits
 

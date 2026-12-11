@@ -197,3 +197,292 @@ skat_export_command <- function(args) {
                 nrow(result), length(sample_id), max(result$Q_difference)))
     cat("Wrote ", output, "\n", sep = "")
 }
+
+skat_scan_table <- function(table, required, aliases, fail) {
+    if (!is.data.frame(table) || !nrow(table)) {
+        fail(1L, required[1L], "supply a data frame with at least one row.")
+    }
+    columns <- workflow_name(names(table))
+    alias <- match(columns, names(aliases))
+    columns[!is.na(alias)] <- unname(aliases[alias[!is.na(alias)]])
+    duplicate <- anyDuplicated(columns)
+    if (duplicate) fail(1L, columns[duplicate], "remove the duplicate column or alias.")
+    missing <- setdiff(required, columns)
+    if (length(missing)) fail(1L, missing[1L], "add the required column and fill it in.")
+    setNames(table, columns)
+}
+
+skat_scan_text <- function(x, column, fail, required = TRUE) {
+    if (is.factor(x)) x <- as.character(x)
+    if (!required && is.logical(x) && all(is.na(x))) x <- as.character(x)
+    if (!is.character(x) || !is.null(dim(x))) {
+        fail(1L, column, "use text. Import IDs as text to keep leading zeros.")
+    }
+    x <- enc2utf8(x)
+    bad <- which(!is.na(x) & (!validUTF8(x) | grepl("[\r\n]", x, useBytes = TRUE)))
+    if (length(bad)) fail(bad[1L], column, "use UTF-8 text on one line.")
+    if (required) {
+        empty <- which(is.na(x) | !nzchar(trimws(x)))
+        if (length(empty)) fail(empty[1L], column, "fill in the original value.")
+    }
+    x
+}
+
+skat_scan_numbers <- function(x, column, fail, lower, upper = Inf, allow_subnormal = FALSE) {
+    if (!is.null(dim(x)) || !(is.character(x) || (is.numeric(x) && !is.complex(x)))) {
+        fail(1L, column, "use a number with a decimal point.")
+    }
+    if (is.character(x)) {
+        x <- tryCatch(csv_numbers(x, seq_along(x), column, allow_subnormal = allow_subnormal),
+                      error = function(e) {
+                          problem <- conditionMessage(e)
+                          row <- as.integer(sub("^line ([0-9]+),.*", "\\1", problem))
+                          fail(row, column, sub("^line [0-9]+, column '[^']+': ", "", problem))
+                      })
+    }
+    bad <- which(!is.finite(x) | x < lower | x > upper)
+    if (length(bad)) {
+        range <- if (is.finite(upper)) paste(lower, "and", upper) else paste(lower, "and infinity")
+        fail(bad[1L], column, paste0("enter a finite number between ", range, "."))
+    }
+    tiny <- which(x != 0 & abs(x) < .Machine$double.xmin)
+    if (!allow_subnormal && length(tiny)) {
+        fail(tiny[1L], column, "number is subnormal. Check the scale used in the original scan.")
+    }
+    x
+}
+
+skat_scan_export_command <- function(args) {
+    usage <- "Usage: quad-tail-batch.R --skat-scan-export SCAN.rds OUTPUT.csv"
+    if (identical(args, "--help") || identical(args, "-h")) {
+        cat(usage, "\nSave the continuous null model, dosages, mask membership, archive and scan metadata with saveRDS.\n",
+            sep = "")
+        return(invisible(NULL))
+    }
+    if (length(args) != 2L || any(!nzchar(args) | startsWith(args, "--"))) stop(usage, call. = FALSE)
+    path <- args[1L]
+    output <- args[2L]
+    if (normalizePath(output, mustWork = FALSE) == normalizePath(path, mustWork = FALSE)) {
+        stop(output, ": choose an output path different from the scan file.", call. = FALSE)
+    }
+    problem <- function(component) function(row, column, detail) {
+        stop(sprintf("%s (%s): row %d, column '%s': %s", path, component, row, column, detail),
+             call. = FALSE)
+    }
+    scan <- tryCatch(readRDS(path), error = function(e) {
+        stop(path, ": ", conditionMessage(e), ". Supply a scan file written with saveRDS.", call. = FALSE)
+    })
+    fields <- c("null", "dosage", "sets", "archive", "metadata")
+    if (!is.list(scan) || anyDuplicated(names(scan)) || !all(fields %in% names(scan))) {
+        stop(path, ": save a named list with null, dosage, sets, archive and metadata.", call. = FALSE)
+    }
+
+    fail <- problem("metadata")
+    metadata <- scan[["metadata"]]
+    if (!is.list(metadata) || is.null(names(metadata))) fail(1L, "scan_id", "use a named list.")
+    names(metadata) <- workflow_name(names(metadata))
+    duplicate <- anyDuplicated(names(metadata))
+    if (duplicate) fail(1L, names(metadata)[duplicate], "keep one value for each field.")
+    text <- function(column, required = FALSE) {
+        x <- metadata[[column]]
+        if (is.null(x) && !required) return(NA_character_)
+        if (length(x) != 1L) fail(1L, column, "supply one text value for the scan.")
+        skat_scan_text(x, column, fail)
+    }
+    context <- list(scan_id = text("scan_id", TRUE), phenotype = text("phenotype", TRUE),
+                    phenotype_unit = text("phenotype_unit", TRUE), model = text("model", TRUE),
+                    cohort = text("cohort"), build = text("build"), skat_version = text("skat_version"),
+                    scan_file = basename(path), dosage_unit = "minor allele copies", rho = 0)
+    old_method <- text("old_p_method")
+    if (inherits(metadata[["collection_date"]], "Date")) {
+        metadata[["collection_date"]] <- format(metadata[["collection_date"]], "%Y-%m-%d")
+    }
+    date <- text("collection_date")
+    if (!is.na(date)) {
+        context$collection_date <- skat_dates(list(path = paste0(path, " (metadata)"), lines = 1L,
+                                                   columns = list(collection_date = date)))[1L]
+    }
+    if ((!is.null(metadata[["kernel"]]) && !identical(metadata[["kernel"]], "linear.weighted")) ||
+        (!is.null(metadata[["rho"]]) && !isTRUE(metadata[["rho"]] == 0))) {
+        fail(1L, "kernel/rho", "use a continuous linear weighted SKAT scan with rho equal to zero.")
+    }
+
+    fail <- problem("dosage")
+    dosage <- scan[["dosage"]]
+    if (!is.matrix(dosage) || !is.numeric(dosage) || is.complex(dosage) || !nrow(dosage) || !ncol(dosage)) {
+        fail(1L, "variant_id", "supply a numeric dosage matrix with samples in rows and named variants in columns.")
+    }
+    variant_ids <- skat_scan_text(colnames(dosage), "variant_id", fail)
+    if (anyDuplicated(variant_ids)) fail(1L, "variant_id", "give the dosage columns distinct variant IDs.")
+
+    fail <- problem("null")
+    null <- scan[["null"]]
+    if (!is.list(null) || !identical(null[["out_type"]], "C") ||
+        inherits(null, c("SKAT_NULL_Model_ADJ", "SKAT_NULL_Model_EMMAX"))) {
+        fail(1L, "out_type", "save the original continuous SKAT null model with out_type = 'C'.")
+    }
+    included <- null[["id_include"]]
+    if (is.null(included)) included <- seq_len(nrow(dosage))
+    original_n <- null[["n.all"]]
+    if ((!is.null(original_n) && !isTRUE(original_n == nrow(dosage))) ||
+        !is.numeric(included) || is.complex(included) || !length(included) ||
+        any(!is.finite(included) | included != trunc(included) | included < 1 | included > nrow(dosage)) ||
+        anyDuplicated(included)) {
+        fail(1L, "id_include", "use the sample row indices and dosage matrix from the same scan.")
+    }
+    res <- null[["res"]]
+    design <- null[["X1"]]
+    s2 <- null[["s2"]]
+    n <- length(included)
+    if (!is.matrix(design) || !is.numeric(design) || is.complex(design) ||
+        nrow(design) != n || !ncol(design) || ncol(design) >= n || any(!is.finite(design))) {
+        fail(1L, "X1", "use the original finite design matrix with one row per included sample.")
+    }
+    if (!is.numeric(res) || is.complex(res) || !is.null(dim(res)) || length(res) != n || any(!is.finite(res))) {
+        fail(1L, "res", "use one original finite residual per included sample.")
+    }
+    if (!is.numeric(s2) || is.complex(s2) || length(s2) != 1L || !is.finite(s2) || s2 <= 0) {
+        fail(1L, "s2", "use the original positive residual variance.")
+    }
+    if (!is.null(rownames(dosage))) {
+        # R often names model rows by their original positions rather than sample IDs.
+        for (keys in list(rownames(design), names(res))) {
+            if (length(keys) && !identical(keys, as.character(included))) {
+                bad <- which(keys != rownames(dosage)[included] | is.na(keys) | is.na(rownames(dosage)[included]))
+                if (length(bad)) fail(bad[1L], "sample_id", "restore the original dosage sample order.")
+            }
+        }
+    }
+    design_qr <- qr(design)
+    if (design_qr$rank != ncol(design)) fail(1L, "X1", "supply the full-rank design used in the scan.")
+
+    archive_fail <- problem("archive")
+    aliases <- c(analysis_test_id = "test_id", gene_id = "gene", annotation_mask = "mask",
+                 pheno = "phenotype")
+    archive <- skat_scan_table(scan[["archive"]], c("test_id", "old_p_value"),
+                               c(aliases, p_skat = "old_p_value", q = "statistic"), archive_fail)
+    ids <- skat_scan_text(archive[["test_id"]], "test_id", archive_fail)
+    duplicate <- anyDuplicated(ids)
+    if (duplicate) archive_fail(duplicate, "test_id", "keep one archive row per original test ID.")
+    old_p <- skat_scan_numbers(archive[["old_p_value"]], "old_p_value", archive_fail, 0, 1,
+                               allow_subnormal = TRUE)
+    archived_q <- archive[["statistic"]]
+    if (!is.null(archived_q)) archived_q <- skat_scan_numbers(archived_q, "statistic", archive_fail, 0)
+
+    fail <- problem("sets")
+    sets <- skat_scan_table(scan[["sets"]], "variant_id", aliases, fail)
+    scan_context <- function(table, context, fail) {
+        for (column in intersect(c("cohort", "build", "phenotype"), names(table))) {
+            value <- skat_scan_text(table[[column]], column, fail)
+            if (is.na(context[[column]])) context[[column]] <- value[1L]
+            other <- which(value != context[[column]])
+            if (length(other)) fail(other[1L], column, "use the same cohort, build and trait in one scan file.")
+        }
+        context
+    }
+    context <- scan_context(archive, context, archive_fail)
+    context <- scan_context(sets, context, fail)
+    if ("test_id" %in% names(sets)) {
+        set_ids <- skat_scan_text(sets[["test_id"]], "test_id", fail)
+        index <- match(set_ids, ids)
+        if (anyNA(index)) {
+            i <- which(is.na(index))[1L]
+            fail(i, "test_id", paste0("test '", set_ids[i], "' is missing from the archive. Add the matching test ID."))
+        }
+    } else {
+        mask_key <- function(table, fail) {
+            if (!all(c("gene", "mask") %in% names(table))) {
+                fail(1L, "gene/mask", "supply both gene and mask in sets and archive, or use test_id in sets.")
+            }
+            gene <- skat_scan_text(table[["gene"]], "gene", fail)
+            mask <- skat_scan_text(table[["mask"]], "mask", fail)
+            paste0(nchar(gene, type = "bytes"), ":", gene, mask)
+        }
+        keys <- mask_key(archive, archive_fail)
+        duplicate <- anyDuplicated(keys)
+        if (duplicate) archive_fail(duplicate, "gene/mask", "more than one test has this gene and mask. Use test_id in sets.")
+        index <- match(mask_key(sets, fail), keys)
+        if (anyNA(index)) fail(which(is.na(index))[1L], "gene/mask", "add the matching gene and mask to the archive.")
+    }
+    variants <- skat_scan_text(sets[["variant_id"]], "variant_id", fail)
+    missing <- which(!seq_along(ids) %in% index)
+    if (length(missing)) {
+        i <- missing[1L]
+        archive_fail(i, "test_id", paste0("add mask membership for test '", ids[i], "' in sets."))
+    }
+    duplicate <- anyDuplicated(data.frame(index, variants))
+    if (duplicate) fail(duplicate, "variant_id", "keep one membership per test and variant.")
+    columns <- match(variants, variant_ids)
+    if (anyNA(columns)) {
+        i <- which(is.na(columns))[1L]
+        fail(i, "variant_id", paste0("no dosage column for '", variants[i], "'. Add the matching column."))
+    }
+    used <- unique(columns)
+    used_dosage <- dosage[, used, drop = FALSE]
+    invalid <- which(!is.finite(used_dosage) | used_dosage < 0 | used_dosage > 2, arr.ind = TRUE)
+    if (nrow(invalid)) {
+        problem("dosage")(invalid[1L, 1L], variant_ids[used[invalid[1L, 2L]]],
+                           "supply the original prepared dosage from 0 to 2 allele copies.")
+    }
+    maf <- colMeans(used_dosage) / 2
+    major <- which(maf > 0.5)
+    if (length(major)) {
+        problem("dosage")(1L, variant_ids[used[major[1L]]],
+                           "mean dosage exceeds 1. Supply the minor allele copies used in the scan.")
+    }
+    multiplier <- sets[["dosage_weight"]]
+    context$variant_weights <- "Beta(1, 25)"
+    if (is.null(multiplier)) {
+        multiplier <- dbeta(maf, 1, 25)[match(columns, used)]
+    } else {
+        multiplier <- skat_scan_numbers(multiplier, "dosage_weight", fail, 0)
+        context$variant_weights <- "Saved dosage weights"
+    }
+    groups <- split(seq_along(index), factor(index, levels = seq_along(ids)))
+    format_number <- function(x) sprintf("%.17g", x)
+    rows <- lapply(groups, function(i) {
+        j <- index[i[1L]]
+        g <- dosage[, columns[i], drop = FALSE]
+        varies <- apply(g, 2L, function(x) any(x != x[1L]))
+        z <- g[included, , drop = FALSE]
+        keep <- varies & colMeans(z) > 0
+        z <- sweep(z[, keep, drop = FALSE], 2L, multiplier[i][keep], "*")
+        no_weights <- function() fail(i[1L], "variant_id",
+                                      "no positive null weights. Review the original mask and dosage weights.")
+        if (!ncol(z)) no_weights()
+        statistic <- sum(crossprod(z, res)^2) / (2 * s2)
+        gram <- crossprod(qr.resid(design_qr, z)) / 2
+        if (!is.finite(statistic) || any(!is.finite(gram)) ||
+            (statistic > 0 && statistic < .Machine$double.xmin)) {
+            fail(i[1L], "variant_id", "statistic or weights are out of range. Check the saved scale.")
+        }
+        scale <- max(diag(gram))
+        if (scale <= .Machine$double.eps^2 * max(colSums(z^2))) no_weights()
+        values <- eigen(gram, symmetric = TRUE, only.values = TRUE)$values
+        # SKAT keeps eigenvalues above 1e-5 times the mean of the nonnegative eigenvalues.
+        weights <- values[values > mean(values[values >= 0]) / 1e5]
+        if (!length(weights) || any(weights < .Machine$double.xmin)) no_weights()
+        if (!is.null(archived_q) && abs(statistic - archived_q[j]) > 1e-8 * max(archived_q[j], scale)) {
+            archive_fail(j, "statistic", "Q does not match the saved model and dosages. Check the mask and weights.")
+        }
+        c(statistic = format_number(statistic), weights = paste(format_number(weights), collapse = ";"))
+    })
+    result <- data.frame(test_id = ids, statistic = vapply(rows, `[[`, "", "statistic"),
+                         weights = vapply(rows, `[[`, "", "weights"), old_p_value = format_number(old_p))
+    for (column in c("gene", "mask", "old_p_method")) {
+        if (!is.null(archive[[column]])) {
+            result[[column]] <- skat_scan_text(archive[[column]], column, archive_fail, required = FALSE)
+        }
+    }
+    if (is.null(result$old_p_method)) {
+        result$old_p_method <- old_method
+    } else if (!is.na(old_method)) {
+        missing <- is.na(result$old_p_method) | !nzchar(trimws(result$old_p_method))
+        result$old_p_method[missing] <- old_method
+    }
+    result <- cbind(result, as.data.frame(context), sample_count = n)
+    workflow_write(output, result)
+    note <- if (is.null(archived_q)) "" else " Archived Q check passed."
+    cat(sprintf("Exported %d test(s) from %d samples.%s\n", nrow(result), n, note))
+    cat("Wrote ", output, "\n", sep = "")
+}

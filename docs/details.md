@@ -223,7 +223,7 @@ From the root of a local clone, run these commands with quadTail installed. The 
 
 A scan with 20,000 planned tests at a Bonferroni alpha of 0.05 uses a p-value cutoff of `2.5e-6`. Pass that cutoff directly when you review a subset. The value must be greater than zero and at most one. Both calls use the same cutoff. The CSV records it in `review_cutoff`. The `review_alpha` column appears when the review calculates the cutoff from the input row count.
 
-For a matching archived scan, put its IDs and p-values in `test_id` and `old_p_value`, keep the exported statistics and weights, and use the archived cutoff with `--cutoff`.
+For a matching archived scan, [export the saved scan](#export-a-saved-skat-scan) or put its IDs and p-values in `test_id` and `old_p_value`. Keep the exported statistics and weights and pass the archived cutoff with `--cutoff`.
 
 ```sh
 Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' examples/skat-review-batch.csv > review-tail.csv
@@ -248,6 +248,44 @@ Review: 1 at or below cutoff, 2 above cutoff, 0 need review (cutoff 2.5e-6). 1 o
 | SYN02:LDL_C_mg_dL:GENE103:pLoF | GENE103 | pLoF | 0.007 | 0.00673795 | above | above |
 
 Upper p is the upper bound of the p-value interval. Calls use unrounded values.
+
+## Export a saved SKAT scan
+
+Use the continuous zero-rho linear weighted scan already in R. Save its fitted null model, original dosage matrix, mask membership and archived results as one local RDS file. The export keeps the archived test IDs and p-values. It computes Q and the weights of its null distribution from the saved fit. The export uses base R and reads no remote files.
+
+```r
+saveRDS(list(null = null, dosage = dosage, sets = sets, archive = archive,
+             metadata = metadata), "scan.rds")
+```
+
+- `null` is the fitted `SKAT_Null_Model(..., out_type = "C")` object. `dosage` is a numeric matrix in the original sample order with named variant columns and prepared dosages from 0 to 2 minor allele copies. Keep sample IDs as matrix row names when available.
+- `sets` has one row per test and variant, with `variant_id` and either `test_id` or the `gene` and `mask` pair. Use the variants retained in the original analysis. The default Beta(1, 25) weights use minor allele frequencies from all dosage rows. For other weighting or frequency settings, add `dosage_weight` with each original dosage multiplier from SKAT's `weights` argument, or its equivalent. [SKAT weight settings](https://search.r-project.org/CRAN/refmans/SKAT/html/SKAT.html)
+- `archive` has one row per test with text `test_id` and numeric `old_p_value`. `analysis_test_id` and `P_SKAT` also work. Keep ID columns as text when you import an archive into R. Optional `Q` or `statistic` is checked against the recomputed statistic. Supply Q at full precision. Optional `gene` or `gene_id`, `mask` or `annotation_mask`, and `old_p_method` are carried through. Joins use exact keys. When joining by gene and mask, each pair must identify one archived test in the scan.
+- `metadata` is a named list with `scan_id`, `phenotype`, `phenotype_unit` and `model`. You can also give `cohort`, `build`, `skat_version`, `old_p_method` and `collection_date`. Use an R `Date` or enter `YYYY-MM-DD`, `YYYY/MM/DD` or `M/D/YYYY`. Column names ignore case and surrounding spaces. Text numbers in the tables use a decimal point and can use standard grouping, such as `"1,250.5"`.
+
+Run from a clone with quadTail installed. The [example script](../examples/skat-scan.R) creates synthetic LDL-C data in mg/dL and a saved scan with 60 samples and three tests.
+
+```sh
+Rscript --vanilla examples/skat-scan.R scan.rds
+Rscript --vanilla inst/scripts/quad-tail-batch.R --skat-scan-export scan.rds scan-input.csv
+Rscript --vanilla inst/scripts/quad-tail-batch.R scan-input.csv > scan-tail.csv
+Rscript --vanilla inst/scripts/quad-tail-batch.R --review --markdown --focus scan-input.csv scan-tail.csv scan-handoff.md --cutoff 2.5e-6
+```
+
+```text
+Exported 3 test(s) from 60 samples. Archived Q check passed.
+Wrote scan-input.csv
+Review: 1 at or below cutoff, 2 above cutoff, 0 need review (cutoff 2.5e-6).
+Wrote scan-handoff.md
+```
+
+The handoff starts with the totals and scan details. It shows one row in this example.
+
+| Test ID | Gene | Mask | Old p | Upper p bound | Old call | New call |
+| --- | --- | --- | --- | --- | --- | --- |
+| 00004001 | SYNGENE001 | pLoF | 1.86946e-11 | 1.86946e-11 | at or below | at or below |
+
+`--focus` includes every test at or below the cutoff, every changed call and every test that needs review. For the full CSV, use `--review` with a CSV output path. Its `old_call` and `call_changed` columns let you filter by the archived decision. A blank `call_changed` means the calls could not be compared. In Excel, import `test_id` as text to preserve leading zeros.
 
 ## See the tail plot
 
