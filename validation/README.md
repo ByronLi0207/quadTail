@@ -29,6 +29,11 @@ The reserve remains a diagnostic outside the certified cases. Its coefficient te
 
 ## Stopping rules and other implementations
 
+At the plotted threshold of 600 for `2.9 chi-square(2) + 3 chi-square(2)`,
+Farebrother returned about `1.89e-15` with an absolute error target of
+`1e-12`. Native gx2 log-Ray and BACH both met the `1e-8` relative error
+target at that threshold. [Pointwise results](accuracy.csv)
+
 The same QuadTail evaluator uses the same budget and checkpoint schedule for the joint, omitted-mass and two adjacent-term rules. The mass rule uses an exact count tail when available and a count Chernoff bound otherwise. The adjacent rules add geometric bounds. Under the coefficient log-concavity condition, `ratio_tight` evaluates the ratio of the first two omitted terms and bounds all successive ratios by it. Outside that domain it uses the four-term bound when available. [Technical derivation](../paper/truncation.md)
 
 At `q = 600` for `2.9 chi-square(2) + 3 chi-square(2)`, joint, mass, four-term adjacent and tight adjacent use 22, 34, 18 and 18 terms. At `q = 6000` for weights `(1, 2, 4)` and degrees `(2, 2, 2)`, their counts are 2,651, 2,850, 2,850 and 2,651 under the default checkpoints. At a cap of 2,550, only the tight adjacent rule among these four reaches the requested tolerance. [Paired grid measurements](paired_work.csv), [exact rational comparisons](range_proof.csv)

@@ -153,8 +153,8 @@ If $\rho_n<1$, the envelope is $R_n\le T_n/(1-\rho_n)$. The ratio rule
 takes the smaller of this envelope and the mass bound, and uses the mass
 bound alone when $\rho_n\ge1$. Its bound can evaluate the first omitted
 gamma survival as well as its coefficient. The first-order alternative
-uses only the leading term of $P_4$. [Incomplete-gamma recurrence](https://dlmf.nist.gov/8.8.E6)
-· [Integration-by-parts expansion](https://dlmf.nist.gov/8.11.E2)
+uses only the leading term of $P_4$. [Incomplete-gamma recurrence](https://dlmf.nist.gov/8.8.E6),
+[Integration-by-parts expansion](https://dlmf.nist.gov/8.11.E2)
 
 ## Two continuous comparisons
 
@@ -213,8 +213,8 @@ the integrand increases with $a$, so $a I_a(x)$ increases and the
 survival ratio decreases along any sequence $a=r+k$ with $r>0$.
 It follows that the product terms $T_k=a_k S_{r+k}$ are log-concave
 in $k$ whenever the active count shapes are at least one.
-[Incomplete-gamma recurrence](https://dlmf.nist.gov/8.8.E6)
-· [Convolution theorem](https://doi.org/10.1016/0095-8956%2874%2990071-9)
+[Incomplete-gamma recurrence](https://dlmf.nist.gov/8.8.E6),
+[Convolution theorem](https://doi.org/10.1016/0095-8956%2874%2990071-9)
 
 The tight ratio rule uses $T_{n+1}/T_n$ as an additional candidate for
 the geometric envelope. This branch requires active count shapes at
@@ -259,7 +259,9 @@ Equal weights and support cases omit no series terms. Positive finite
 thresholds are evaluated when their normalized value $x=q/(2b)$ is in
 the normal double range and below $2^{26}$. This guard avoids coarse
 absolute spacing at high normalized thresholds and subnormal loss at
-the lower end. A failure to represent a component half-degree, weight
+the lower end. Outside that range, the initial probability interval is
+$[0,1]$. The status stays `numeric_limit` if the split fallback cannot
+tighten that interval. A failure to represent a component half-degree, weight
 ratio or shape sum is also reported as a numerical limit.
 
 The normalization cutoff also limits one specific error. With weights
@@ -410,11 +412,22 @@ two exponentials, and gamma survival directly for equal scales.
 The probability or log cutoff comparison takes place before
 serialization. The returned logarithmic endpoints are converted
 outward and checked against their Arb bounds. An unresolved interval
-produces an undecided result. [Arb arithmetic](https://python-flint.readthedocs.io/en/latest/arb.html)
-· [Verified cases](../validation/tail_certificates.csv)
+produces an undecided result. [Arb arithmetic](https://python-flint.readthedocs.io/en/latest/arb.html),
+[Verified cases](../validation/tail_certificates.csv)
 
 For comparison, earlier gamma-mixture truncation analysis controls omitted
 coefficient mass uniformly in the threshold. The pointwise joint rule also
-uses the threshold in the event being bounded. [Ruben's mixture](https://doi.org/10.1214/aoms/1177704580)
-· [Prior omitted-mass analysis](https://arxiv.org/html/2611.08689v1#S3.SS3)
-· [Generalized chi-square methods](https://arxiv.org/abs/2404.05062)
+uses the threshold in the event being bounded. [Ruben's mixture](https://doi.org/10.1214/aoms/1177704580),
+[Prior omitted-mass analysis](https://arxiv.org/html/2611.08689v1#S3.SS3),
+[Generalized chi-square methods](https://arxiv.org/abs/2404.05062)
+
+## SKAT export calculation
+
+Let `W` be the dosages with Beta(1, 25) weights, `r` the null model
+residuals and `P` the projection that removes the null model covariates.
+The CSV export computes `Q = ||W' r||^2 / (2 s^2)` and takes the retained
+eigenvalues of `W' P W / 2` as the null weights. It estimates `s^2` by
+dividing the residual sum of squares by the residual degrees of freedom,
+in squared trait units. The export writes Q to both `Q` and `statistic`.
+[SKAT statistic](https://github.com/cran/SKAT/blob/master/R/SKAT_Linear.R),
+[SKAT weight filter](https://github.com/cran/SKAT/blob/master/R/Function.R)

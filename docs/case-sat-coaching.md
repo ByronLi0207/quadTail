@@ -13,9 +13,10 @@ standard errors are treated as fixed. [Generalized heterogeneity test](https://d
 ## Prepare the input
 
 Follow the [installation instructions](../README.md#install). In an empty
-directory, download the trial summaries and make the batch input. Project the
-diagonal sampling covariance off the constant direction to get the positive
-weights. Both the statistic and the weights are in squared score points.
+directory, download the trial summaries and make the input CSV.
+`quad_weights()` gets the weights from the squared standard errors after
+accounting for the average effect estimated from the same trials. Both the
+statistic and the weights are in squared score points.
 
 ```sh
 curl -fsSL -o coaching-data.R https://raw.githubusercontent.com/stan-dev/example-models/master/misc/eight_schools/eight_schools.data.R

@@ -48,18 +48,18 @@ quad_tail(c(600, 6000), weights = c(2.9, 3), df = 2)[, c("q", "log_lower", "log_
 | `converged` | the series reached the requested truncation target |
 | `exact` | no series was needed, for example with equal weights |
 | `term_limit` | the term budget ran out before the truncation target was reached |
-| `split` | handling a small-weight component separately improved the bounds after a term or numerical limit |
+| `split` | a fallback tightened the bounds after a term or numerical limit. Check `log_lower` and `log_upper`. |
 | `numeric_limit` | the calculation could not resolve the tail in double precision |
 
-`log_lower` and `log_upper` give the natural-log truncation interval in exact arithmetic, including when the budget runs out. Above a tail probability of one half, the lower-tail series is also summed to retain digits near one.
+`log_lower` and `log_upper` bound the natural log of the p-value, apart from rounding error. The calculation reports both bounds even when it reaches the term limit.
 
-`tolerance_met` indicates whether the final bounds reached the truncation target (`rel_tol`, default 1e-8), including for `split` results. `quad_pvalue()` warns when the target was missed and returns `NA` on either scale for `numeric_limit`. A normalized positive finite threshold below the normal double range or at least $2^{26}$ gives `numeric_limit` with the trivial interval if no terms were evaluated and the split bounds do not apply.
+`tolerance_met` indicates whether the final bounds reached the truncation target (`rel_tol`, default 1e-8), including for `split` results. `quad_pvalue()` warns when the target was missed and returns `NA` on either scale for `numeric_limit`. A statistic that is very small or very large relative to the smallest weight can give `numeric_limit`.
 
-A positive subnormal statistic or weight gives `numeric_limit` at positive finite thresholds. Change the units of the statistic and all weights together before converting them to doubles so they are in the normal double range. The smallest positive normal double in R is `.Machine$double.xmin`. Changing the units of already rounded values cannot recover lost digits.
+R may lose significant digits in numbers whose magnitude falls below `.Machine$double.xmin`. A positive statistic below that cutoff gives `numeric_limit`. A weight below the cutoff has the same effect for any positive finite statistic. Rescale the statistic and all weights by the same factor before storing them as numbers in R. Rescaling already rounded values cannot recover lost digits.
 
-`log_guard_lower` and `log_guard_upper` widen the interval to allow for rounding. `precision_limited` flags cases where that allowance reaches the requested tolerance or no numerical result is available.
+`log_guard_lower` and `log_guard_upper` widen the log interval to allow for rounding error. `precision_limited` is `TRUE` when that allowance is at least as large as the requested tolerance or the calculation could not resolve the tail.
 
-When `roundoff_certified` is `TRUE`, the widened interval is proven to contain the log p-value. This applies when the threshold makes the probability exactly zero or one. With standard double-precision rounding, it also applies to a single weighted chi-square term with two degrees of freedom, including after equal weights are combined. For general mixtures, use the widened interval as a check for sensitivity to rounding. For cutoff comparisons that require proven bounds, see the [decision helper](#certified-decisions).
+When `roundoff_certified` is `TRUE`, the widened interval is proven to contain the log p-value. This applies when the threshold makes the probability exactly zero or one. With standard double-precision rounding, it also applies to a single weighted chi-square term with two degrees of freedom, including after equal weights are combined. For general mixtures, the widened interval only estimates the effect of rounding. The [decision helper](#certified-decisions) returns `undecided` when `roundoff_certified` is `FALSE`.
 
 See `?quadTail::quad_tail` for all arguments and columns.
 
@@ -91,9 +91,9 @@ Separate weights or degrees of freedom with semicolons inside a field. Use one `
 
 In quoted numeric fields, use commas for thousands and a decimal point for fractions, as in `"1,250.5"`. A grouped number may start with a sign. The first group has one to three digits without a leading zero, and each later group has exactly three digits.
 
-The script rejects subnormal input numbers. Before export, change the units of the statistic and all weights together to bring them into the normal double range. Degrees of freedom are unitless and keep their original scale.
+The script rejects nonzero inputs whose magnitude is below `.Machine$double.xmin`. If needed, rescale the statistic and all weights by the same factor before export. Degrees of freedom are unitless and keep their original scale.
 
-Output goes to standard output in input order. The CSV's `p_upper` is the upper endpoint of the probability interval. In R, `quad_pvalue()` gives its midpoint. The CSV includes both endpoints as `log_lower` and `log_upper`. For very small tails, read `log_upper` first and check `status`, `tolerance_met` and `precision_limited`. A zero `p_upper` with a finite `log_upper`, as in the last row, means the probability-scale upper endpoint underflowed.
+The script writes the CSV to standard output in input order. `p_upper` is the upper bound on the p-value. In R, `quad_pvalue()` gives the interval midpoint. The CSV includes both bounds on the log scale as `log_lower` and `log_upper`. When `p_upper` is zero and `log_upper` is finite, as in the last row, the upper bound is too small to represent as a nonzero probability. For very small p-values, read `log_upper` and check `status`, `tolerance_met` and `precision_limited`.
 
 Use a unique `test_id` to match rows after sorting or joining the output. Include both cohort and region, for example `EUR:chr6:32576199-32610230` and `AFR:chr6:32576199-32610230`. Extra input columns are omitted from the output.
 
@@ -137,7 +137,7 @@ Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package
 
 To fit a continuous SKAT model from CSV files, use the [SKAT export and review](#export-and-review-continuous-skat-tests) below.
 
-Run from the root of a local clone. The synthetic data use a Gaussian null model with an intercept, age and known residual variance 1. Shift age by its minimum to remove any large offset. Reuse one QR fit to project the trait and genotypes before computing the statistic and weights. The two linked variants produce a zero eigenvalue that `quad_weights()` drops. Each retained weight has one degree of freedom.
+Run from the root of a local clone. The synthetic data use a Gaussian null model with an intercept, age and known residual variance 1. The example subtracts the minimum age to remove any large offset. It uses the same covariates to adjust the trait and genotypes. The statistic uses both sets of residuals. The weights use the genotype residuals. Two variants have identical dosages, which leaves a zero weight that `quad_weights()` drops. Each remaining weight has one degree of freedom.
 
 ```sh
 Rscript --vanilla -e '
@@ -190,7 +190,7 @@ The first review row has ID `SYN01:LDL_C_mg_dL:GENE001:pLoF_missense`, old p-val
 - The variant file has `variant_id`, `gene`, `mask`, `build` and `cohort`. Use one build and cohort per export. A variant can belong to more than one mask. The export reports both input and tested variant counts. A mask needs at least one varying variant with a positive null weight.
 - Use UTF-8 CSV. Header case and surrounding spaces are ignored. Blank lines are allowed. Use a decimal point and quote thousands groups such as `"1,250"`. An optional phenotype column `collection_date` accepts `YYYY-MM-DD`, `YYYY/MM/DD` and `M/D/YYYY` (month first). The export records the date range in ISO format.
 
-The export uses the continuous fixed-`rho = 0` weighted linear model with Beta(1, 25) dosage multipliers. For weighted dosages `W`, null residuals `r`, and residual projector `P`, it computes `Q = ||W' r||^2 / (2 s^2)` and takes the retained eigenvalues of `W' P W / 2`. The residual variance `s^2` is in squared trait units and uses residual degrees of freedom. The export checks Q against SKAT before writing, records both values, and saves the SKAT p-value and its method. The `statistic` column repeats Q for the existing batch command. The tail calculation uses SKAT's plug-in null distribution. [SKAT statistic](https://github.com/cran/SKAT/blob/master/R/SKAT_Linear.R) · [SKAT weight filter](https://github.com/cran/SKAT/blob/master/R/Function.R)
+The export uses SKAT's weighted linear model for a continuous trait, with `rho = 0` and the default Beta(1, 25) variant weights. Before writing the CSV, it checks the test statistic Q against SKAT. It saves both Q values, SKAT's p-value and the method SKAT used. The tail calculation treats the estimated residual variance as known, as SKAT does.
 
 The review joins by exact `test_id` and ranks smaller upper bounds first using `minus_log10_p_upper`. The CSV keeps the nonempty batch metadata and the log bounds. Both export and review CSVs omit empty columns. In Excel, import any all-digit ID column as text to keep leading zeros.
 
@@ -253,7 +253,7 @@ Upper p is the upper bound of the p-value interval. Calls use unrounded values.
 
 ## Export a saved SKAT scan
 
-Use the continuous zero-rho linear weighted scan already in R. Save its fitted null model, original dosage matrix, mask membership and archived results as one local RDS file. The export keeps the archived test IDs and p-values. It computes Q and the weights of its null distribution from the saved fit. The export uses base R and reads no remote files.
+Use this if you already ran weighted linear SKAT in R on a continuous trait with `rho = 0`. Save the fitted null model, original dosage matrix, variant sets, archived results and scan metadata in one local RDS file. The export keeps your test IDs and p-values. It recomputes Q and its null weights from the saved model and dosages. It uses base R and reads no remote files.
 
 ```r
 saveRDS(list(null = null, dosage = dosage, sets = sets, archive = archive,
@@ -291,7 +291,7 @@ The handoff starts with the totals and scan details. It shows one row in this ex
 
 ## See the tail plot
 
-The upper-tail plot uses Q = 2.9χ²₂ + 3χ²₂. At a threshold of 600, the closed-form tail is about 1.08e-42. The Farebrother run returned about 1.89e-15 with an absolute error target of 1e-12, too coarse to resolve a probability of this size. Both gx2 log-Ray and BACH met the relative error target of 1e-8. [README plot](../README.md)
+The plot shows the upper tail for Q = 2.9χ²₂ + 3χ²₂. quadTail follows the exact curve. At a threshold of 600, the exact tail probability is about 1.08e-42. [README plot](../README.md)
 
 Explore the example in your browser. [Demo page](https://byronli0207.github.io/quadTail/)
 
@@ -347,6 +347,15 @@ stops when $B_n/L_n$ meets the requested relative tolerance at that
 threshold. Other ways to bound the omitted terms use their total mixture
 weight or compare consecutive contributions to the tail. The derivations
 give the conditions for each bound. [Technical note](../paper/truncation.md)
+
+The technical note explains which statistics are outside the numerical
+range, how the calculation keeps precision near a probability of one,
+and when it handles a small weight separately.
+[Numerical range](../paper/truncation.md#interpretation-and-scope),
+[tails near one and spread weights](../paper/truncation.md#tails-near-one-and-spread-weights)
+
+The export calculation uses the fitted SKAT model to get Q and its null
+weights. [SKAT export calculation](../paper/truncation.md#skat-export-calculation)
 
 ## Validation
 
@@ -425,8 +434,8 @@ values](../validation/ridge_critical_references.csv). One draws weighted
 chi-square variables, and the other generates full Gaussian responses,
 centers and projects them and checks decisions against the reference
 brackets. At 5%, the simulations rejected in 10,062 of 200,000 and 580 of
-12,000 replicates, respectively. [Spectrum simulation](../validation/ridge_calibration.csv)
-· [Response simulation](../validation/ridge_response_calibration.csv)
+12,000 replicates, respectively. [Spectrum simulation](../validation/ridge_calibration.csv),
+[Response simulation](../validation/ridge_response_calibration.csv)
 
 ## Reproduction
 
@@ -441,10 +450,9 @@ It needs uv, make and a C/C++ toolchain for external baselines.
 The locked validation environment includes python-flint 0.9.0. The [comparison setup](../validation/setup-comparisons.sh) runs automatically.
 It keeps libraries, downloads and package check outputs in `.work/`. The
 [validation protocol](../validation/README.md) lists the version pins, reference
-methods and timing policies. `make check` runs the source-package check with
-no validation-tool downloads. It stages only the package source files so
-builds can run while a browser profile is active in `.work/`. With
-pdfLaTeX on the path, run `make CHECK_FLAGS= check` to include manual
+methods and timing policies. `make check` runs the package check without
+downloading the validation tools. With pdfLaTeX on the path, run
+`make CHECK_FLAGS= check` to include manual
 generation. Run `make test-browser` for the offline interface checks with
 local Chrome. After `make install`, compare the existing demonstration data
 with fresh R results using
@@ -460,19 +468,20 @@ external comparisons finish and which accuracy values are available.
 
 ## Scope and prior work
 
-Widely separated weights can exhaust the term budget. With different
-weights, the work of computing the coefficients grows quadratically
-with the number of terms. The model requires independent central chi-square
-variables and strictly positive weights. [Bounds and rounding](#read-the-bounds-and-status)
+The model requires independent central chi-square variables and strictly
+positive weights. Widely separated weights can cause the series to reach
+the term limit. For the general series, the work of computing its
+coefficients grows with the square of the number of terms. [Bounds and rounding](#read-the-bounds-and-status)
 
 - Ruben supplies the gamma mixture. The Farebrother wrapper in CompQuadForm
   takes the complement of a lower-tail series, and Davies uses
   characteristic-function inversion with a numerical accuracy setting.
-  [Ruben](https://doi.org/10.1214/aoms/1177704580) · [Farebrother](https://search.r-project.org/CRAN/refmans/CompQuadForm/html/farebrother.html) · [Davies](https://search.r-project.org/CRAN/refmans/CompQuadForm/html/davies.html)
+  [Ruben](https://doi.org/10.1214/aoms/1177704580), [Farebrother](https://search.r-project.org/CRAN/refmans/CompQuadForm/html/farebrother.html), [Davies](https://search.r-project.org/CRAN/refmans/CompQuadForm/html/davies.html)
 - gx2 provides direct survival summation and log-precision ray integration.
   BACH exposes a relative error goal for weighted sums of one-degree
-  chi-square variables. [gx2 methods](https://arxiv.org/abs/2404.05062) · [BACH](https://github.com/haplotype/BACH)
-- Related gamma-mixture work bounds the total probability mass omitted
-  from the series. QuadTail also uses the threshold to determine when the
-  omitted terms are small relative to the tail being estimated.
+  chi-square variables. [gx2 methods](https://arxiv.org/abs/2404.05062), [BACH](https://github.com/haplotype/BACH)
+- Related gamma-mixture work bounds the probability left out of the
+  series using the same absolute error limit at every threshold. quadTail
+  stops when the bound on the omitted terms is small enough relative to
+  the tail probability at the threshold being tested.
   [Gamma-mixture truncation analysis](https://arxiv.org/html/2611.08689v1#S3.SS3)
