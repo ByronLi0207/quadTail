@@ -4,6 +4,8 @@ Return values, the method, the validation runs and related software.
 
 The guide also covers [SKAT export](#export-and-review-continuous-skat-tests), [review at the original scan cutoff](#review-at-the-original-scan-cutoff), [certified decisions](#certified-decisions), and the [SAT coaching case](case-sat-coaching.md#run-the-test).
 
+Another worked case tests whether BCG vaccine trials disagree. [BCG vaccine trials](case-bcg-vaccine.md#run-the-test)
+
 ## Get a p-value in R
 
 [Install quadTail](../README.md#install) and try the [first p-value example](../README.md#get-a-p-value-in-r). These examples go further into the tail.
