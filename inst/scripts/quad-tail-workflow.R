@@ -29,8 +29,7 @@ workflow_read <- function(path, required) {
     if (any(!nzchar(header))) fail(header_line, which(!nzchar(header))[1L], "give each column a name.")
     duplicate <- anyDuplicated(header)
     if (duplicate) fail(header_line, duplicate, "rename or remove the duplicate column.")
-    missing <- setdiff(required, header)
-    if (length(missing)) fail(header_line, missing[1L], "add the required column and fill it in.")
+    csv_require_columns(header, required, header_line, fail)
     if (length(lines) == 1L) fail(header_line + 1L, 1L, "add at least one data row.")
     lines <- lines[-1L]
     values <- vapply(lines, function(line) {

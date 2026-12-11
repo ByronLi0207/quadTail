@@ -141,6 +141,12 @@ expect_error <- function(lines, location, explanation) {
 header <- "test_id,statistic,weights"
 expect_error(c("", "test_id,statistic", "a,10"),
              "line 2, column 'weights'", "required")
+stopifnot(
+    "batch lists all missing header columns together" = batch_error(
+        c("", "test_id", "a"),
+        "line 2, columns 'statistic', 'weights'", "comma-separated header"
+    )
+)
 expect_error(c(header, "a,10,3", "", "b,2"),
              "line 4, column 'weights'", "Supply a field for each header column")
 expect_error(c(header, "a,1,200,3"),

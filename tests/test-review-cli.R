@@ -123,6 +123,10 @@ check_review_cli <- function() {
                   grepl(slash(location), slash(error), fixed = TRUE), grepl(advice, error, fixed = TRUE))
     }
     bad_output <- file.path(work, "bad.csv")
+    write_utf8(bom(c("", "test_id,status", "0001|A,exact")), tails)
+    missing_location <- paste0(tails, ": line 2, columns 'p_upper', 'log_lower', 'log_upper', ",
+                               "'tolerance_met', 'precision_limited'")
+    expect_bad_input(bad_output, missing_location, "comma-separated header")
     write_utf8(c(tail_lines, tail_lines[2L]), tails)
     expect_bad_input(bad_output, paste0(tails, ": line 7, column 'test_id'"), "unique")
     write_utf8(tail_lines[-2L], tails)

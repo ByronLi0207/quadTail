@@ -46,6 +46,50 @@ def verify_certified_decisions_link(page):
     assert link.evaluate("(link) => link.href") == expected, "Broken Certified decisions link"
 
 
+def verify_favicon(page, docs):
+    icon = page.locator('head link[rel="icon"]')
+    assert icon.count() == 1, "The page does not declare a favicon"
+    assert icon.get_attribute("href") == "favicon.ico"
+    assert (docs / "favicon.ico").read_bytes().startswith(b"\x00\x00\x01\x00")
+
+
+def verify_score_kernel_heading(page):
+    use_case = r"p-values for score and kernel tests"
+    assert re.search(use_case, page.title(), re.I), "The title omits the use case"
+    assert re.search(use_case, page.locator("h1").inner_text(), re.I), "The heading omits the use case"
+
+
+def verify_own_inputs_link(page):
+    link = page.get_by_role("link", name="Use your own inputs in R", exact=True)
+    assert link.is_visible(), "The example does not link to the own-input workflow"
+    link.click()
+    assert urlsplit(page.url).fragment == "reproduce"
+    instructions = page.locator("#reproduce + p").inner_text()
+    for term in ("observed statistic", "positive weights", "degrees of freedom"):
+        assert term in instructions
+    assert page.locator("#r-call").is_visible()
+
+
+def verify_table_bottom_rule(page):
+    cells = page.locator(".spotlight tbody tr:last-child > *")
+    borders = cells.evaluate_all("""(cells) => cells.map((cell) => {
+        const style = getComputedStyle(cell);
+        return [style.borderBottomStyle, parseFloat(style.borderBottomWidth)];
+    })""")
+    assert borders and all(border == borders[0] for border in borders), borders
+    assert borders[0][0] == "solid" and borders[0][1] > 0, borders
+
+
+def verify_bound_labels(page):
+    left, right = page.locator("#bound-chart").evaluate("""(chart) => {
+        const label = (id) => chart.querySelector(id).getBoundingClientRect();
+        const target = label("#bound-scale-target");
+        return [target.left - label("#bound-scale-low").right,
+                label("#bound-scale-high").left - target.right];
+    }""")
+    assert min(left, right) >= 7, f"Target label crowds a scale endpoint: {left}, {right}"
+
+
 def verify_layout(page, width):
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), width
     chart = page.locator("#chart")
@@ -70,6 +114,7 @@ def verify_layout(page, width):
         return a.x + a.width <= b.x;
     }"""), f"Y-axis title overlaps Farebrother at {width}px"
     assert font >= 12, f"Axis font is {font} px at viewport width {width}"
+    verify_table_bottom_rule(page)
     details = page.locator(".run-details")
     assert not details.evaluate("(node) => node.open")
     summary = details.locator("summary")
@@ -193,11 +238,14 @@ def verify_reference_curve(page):
 
 def inspect_demo(page, docs, assets):
     url = (docs / "index.html").as_uri()
-    page.set_viewport_size({"width": 1600, "height": 1200})
+    page.set_viewport_size({"width": 1280, "height": 1100})
     page.goto(url)
     verify_certified_decisions_link(page)
+    verify_favicon(page, docs)
+    verify_score_kernel_heading(page)
+    verify_own_inputs_link(page)
     verify_reference_curve(page)
-    verify_layout(page, 1600)
+    verify_layout(page, 1280)
     if assets:
         page.evaluate("window.scrollTo(0, 0)")
         page.screenshot(path=assets / "demo.png")
@@ -206,6 +254,7 @@ def inspect_demo(page, docs, assets):
     page.set_viewport_size({"width": 390, "height": 1100})
     page.goto(url)
     verify_layout(page, 390)
+    verify_bound_labels(page)
     slider = page.locator("#threshold")
     start = int(slider.input_value())
     slider.press("ArrowRight")
@@ -214,6 +263,7 @@ def inspect_demo(page, docs, assets):
     assert "At q = 900," in page.locator("#readout").inner_text()
     if assets:
         page.screenshot(path=assets / "demo_mobile.png")
+    verify_bound_labels(page)
     count = local_links(page, docs)
     print(f"Demo fits desktop and mobile and resolves {count} offline links.")
 

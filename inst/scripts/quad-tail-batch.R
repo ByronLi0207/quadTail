@@ -1,6 +1,18 @@
 csv_error <- function(line, column, detail) {
-    if (is.character(column)) column <- paste0("'", column, "'")
-    stop(sprintf("line %d, column %s: %s", line, column, detail), call. = FALSE)
+    label <- if (length(column) > 1L) "columns" else "column"
+    if (is.character(column)) column <- paste(sprintf("'%s'", column), collapse = ", ")
+    stop(sprintf("line %d, %s %s: %s", line, label, column, detail), call. = FALSE)
+}
+
+csv_require_columns <- function(header, required, line, fail = csv_error) {
+    missing <- setdiff(required, header)
+    if (length(missing) == 1L) {
+        fail(line, missing, "missing required column. Add it to the header and every row.")
+    }
+    if (length(missing) > 1L) {
+        fail(line, missing, paste("missing required columns. Add these names to the comma-separated header",
+                                  "and include a field for each column in every row."))
+    }
 }
 
 csv_fields <- function(record, line) {
@@ -99,10 +111,7 @@ batch_csv <- function(path, max_terms, details) {
         csv_error(header_line, duplicate, paste0("duplicate column name '", header[duplicate],
                   "'. Rename or remove the duplicate column."))
     }
-    required <- setdiff(c("test_id", "statistic", "weights"), header)
-    if (length(required)) {
-        csv_error(header_line, required[1L], "missing required column. Add it to the header and every row.")
-    }
+    csv_require_columns(header, c("test_id", "statistic", "weights"), header_line)
     if (length(lines) == 1L) csv_error(header_line + 1L, 1L, "add at least one test below the header.")
 
     has_df <- "df" %in% header

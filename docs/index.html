@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>QuadTail: Term caps and upper-tail bounds</title>
-  <meta name="description" content="Explore weighted chi-square upper tails and their truncation bounds using precomputed QuadTail package results.">
+  <title>QuadTail: P-values for score and kernel tests</title>
+  <meta name="description" content="Explore p-values for score and kernel tests with a weighted chi-square example from the QuadTail R package.">
+  <link rel="icon" href="favicon.ico">
   <link rel="stylesheet" href="article.css">
   <link rel="stylesheet" href="demo.css">
   <script defer src="demo-data.js"></script>
@@ -16,14 +17,15 @@
     <a href="#top" class="name">QuadTail</a>
     <a href="#tail-plot">Chart</a>
     <a href="#truncation">Method</a>
-    <a href="#reproduce">Reproduce</a>
+    <a href="#reproduce">Run in R</a>
   </div>
 </nav>
 <main>
-  <h1>Term caps for weighted chi-square tails</h1>
+  <h1>P-values for score and kernel tests</h1>
   <p class="byline">ByronLi0207<span id="demo-version"></span> · 2 Dec 2026</p>
   <p>For the weighted sum of two independent χ² variables with two degrees of freedom and weights 2.9 and 3, the closed-form upper tail at <em>q</em> = 600 is <strong id="intro-reference">available in the source data</strong><span id="intro-baseline"></span>.</p>
   <p id="intro-accuracy">QuadTail reports a log interval and tests its relative truncation bound against the requested target.</p>
+  <p>The chart uses a fixed example. <a href="#reproduce">Use your own inputs in R</a>.</p>
 
   <figure class="wide" id="tail-plot">
     <div class="controls" aria-label="Chart controls">
@@ -99,8 +101,8 @@
   <h2 id="limitations">Limitations</h2>
   <p>The truncation interval covers omitted terms in exact arithmetic. The <code>exact</code> status describes evaluation without a truncated series. For mixtures like this one, <code>log_guard_lower</code> and <code>log_guard_upper</code> provide a floating-point diagnostic. The decision example leaves mixture rows undecided when only this diagnostic is available. See the Certified decisions section in <a href="https://github.com/ByronLi0207/quadTail/blob/main/docs/details.md#certified-decisions">the package details</a> for the optional Arb verifier. The package covers independent, central chi-square variables with positive weights.</p>
 
-  <h2 id="reproduce">Reproduce</h2>
-  <p>With QuadTail installed, this R call returns the selected record. Its arguments follow the threshold, stopping rule and term cap chosen above.</p>
+  <h2 id="reproduce">Run QuadTail in R</h2>
+  <p>With QuadTail installed, copy this call into R to reproduce the selected run. For your own test, replace the first argument with the observed statistic, the second with its positive weights, and <code>df</code> with the corresponding degrees of freedom. Use a single <code>df</code> value when all weights have the same degrees of freedom.</p>
   <pre><code id="r-call">quadTail::quad_tail(600, c(2.9, 3), df = c(2, 2),
                     rel_tol = 1e-8, max_terms = 5000L, method = "joint")</code></pre>
   <p>From a local checkout, rebuild the validation and page data with <code>make all</code>. Compare the exported records with fresh package evaluations using <code>Rscript --vanilla validation/build_presentation.R --verify</code> with QuadTail on the R library path.</p>

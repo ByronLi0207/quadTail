@@ -110,9 +110,6 @@ def render(rows, path):
     ax.annotate(f"Farebrother  {high:.2f}\nAbsolute target 1e-12", (x, high),
                 xytext=(0, 8), textcoords="offset points", ha="center",
                 fontsize=11.5, color=COLORS["dek"], family=font)
-    ax.annotate(f"{gap:.2f} orders apart", (x, (low + high) / 2),
-                xytext=(8, 0), textcoords="offset points", va="center",
-                fontsize=10.5, color=COLORS["dek"], family=font)
     ax.annotate("Closed form", (770, reference_log10(770)),
                 xytext=(10, 5), textcoords="offset points",
                 fontsize=10.5, color=COLORS["ink"], family=font)

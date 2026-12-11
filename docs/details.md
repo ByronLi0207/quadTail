@@ -20,7 +20,7 @@ quad_pvalue(6000, weights = c(2.9, 3), df = 2, log.p = TRUE)
 #> [1] -996.5988
 ```
 
-`quad_pvalue()` returns the midpoint of the probability interval. Use `quad_tail()` to see the interval and status.
+`quad_pvalue()` returns the midpoint on the probability scale. With `log.p = TRUE`, it returns the natural log of that midpoint. Use `quad_tail()` to see the interval and status.
 
 ## Read the bounds and status
 
@@ -48,16 +48,18 @@ quad_tail(c(600, 6000), weights = c(2.9, 3), df = 2)[, c("q", "log_lower", "log_
 | `converged` | the series reached the requested truncation target |
 | `exact` | no series was needed, for example with equal weights |
 | `term_limit` | the term budget ran out before the truncation target was reached |
-| `split` | the series hit the term budget or scaling was out of range, and a bound uses the remaining weights after leaving out a smallest weight at most one sixteenth of the next one |
+| `split` | handling a small-weight component separately improved the bounds after a term or numerical limit |
 | `numeric_limit` | the calculation could not resolve the tail in double precision |
 
 `log_lower` and `log_upper` give the natural-log truncation interval in exact arithmetic, including when the budget runs out. Above a tail probability of one half, the lower-tail series is also summed to retain digits near one.
 
-`tolerance_met` indicates whether the truncation target (`rel_tol`, default 1e-8) was reached. `quad_pvalue()` warns when the target was missed and returns `NA` on either scale for `numeric_limit`. A normalized positive finite threshold below the normal double range or at least $2^{26}$ gives `numeric_limit` with the trivial interval if no terms were evaluated and the split bounds do not apply.
+`tolerance_met` indicates whether the final bounds reached the truncation target (`rel_tol`, default 1e-8), including for `split` results. `quad_pvalue()` warns when the target was missed and returns `NA` on either scale for `numeric_limit`. A normalized positive finite threshold below the normal double range or at least $2^{26}$ gives `numeric_limit` with the trivial interval if no terms were evaluated and the split bounds do not apply.
 
 A positive subnormal statistic or weight gives `numeric_limit` at positive finite thresholds. Change the units of the statistic and all weights together before converting them to doubles so they are in the normal double range. The smallest positive normal double in R is `.Machine$double.xmin`. Changing the units of already rounded values cannot recover lost digits.
 
-For general mixtures, `log_guard_lower` and `log_guard_upper` widen the interval as a floating-point diagnostic. `precision_limited` indicates that the reserve reaches the requested error budget. `roundoff_certified` marks exact support values and a one-weight chi-square with two degrees of freedom in binary64 round-to-nearest. The [decision helper](#certified-decisions) returns `undecided` for diagnostic intervals.
+`log_guard_lower` and `log_guard_upper` widen the interval to allow for rounding. `precision_limited` flags cases where that allowance reaches the requested tolerance or no numerical result is available.
+
+When `roundoff_certified` is `TRUE`, the widened interval is proven to contain the log p-value. This applies when the threshold makes the probability exactly zero or one. With standard double-precision rounding, it also applies to a single weighted chi-square term with two degrees of freedom, including after equal weights are combined. For general mixtures, use the widened interval as a check for sensitivity to rounding. For cutoff comparisons that require proven bounds, see the [decision helper](#certified-decisions).
 
 See `?quadTail::quad_tail` for all arguments and columns.
 
@@ -91,7 +93,7 @@ In quoted numeric fields, use commas for thousands and a decimal point for fract
 
 The script rejects subnormal input numbers. Before export, change the units of the statistic and all weights together to bring them into the normal double range. Degrees of freedom are unitless and keep their original scale.
 
-Output goes to standard output in input order. For very small tails, read `log_upper` first and check `status`, `tolerance_met` and `precision_limited`. A zero `p_upper` with a finite `log_upper`, as in the last row, means the probability-scale upper endpoint underflowed.
+Output goes to standard output in input order. The CSV's `p_upper` is the upper endpoint of the probability interval. In R, `quad_pvalue()` gives its midpoint. The CSV includes both endpoints as `log_lower` and `log_upper`. For very small tails, read `log_upper` first and check `status`, `tolerance_met` and `precision_limited`. A zero `p_upper` with a finite `log_upper`, as in the last row, means the probability-scale upper endpoint underflowed.
 
 Use a unique `test_id` to match rows after sorting or joining the output. Include both cohort and region, for example `EUR:chr6:32576199-32610230` and `AFR:chr6:32576199-32610230`. Extra input columns are omitted from the output.
 
@@ -289,9 +291,9 @@ The handoff starts with the totals and scan details. It shows one row in this ex
 
 ## See the tail plot
 
-The [README plot](../README.md) shows the upper tail for Q = 2.9χ²₂ + 3χ²₂. The quadTail estimate follows the closed form. At a threshold of 600, the closed-form tail is about 1.08e-42. Farebrother returns about 1.89e-15 with an absolute target of 1e-12, a gap of 27.24 orders of magnitude. Native gx2 log-Ray and BACH both meet the 1e-8 relative error target at that threshold.
+The upper-tail plot uses Q = 2.9χ²₂ + 3χ²₂. At a threshold of 600, the closed-form tail is about 1.08e-42. The Farebrother run returned about 1.89e-15 with an absolute error target of 1e-12, too coarse to resolve a probability of this size. Both gx2 log-Ray and BACH met the relative error target of 1e-8. [README plot](../README.md)
 
-Open [the demo page](index.html) from a local clone in a browser for a small illustration with fixed inputs.
+Explore the example in your browser. [Demo page](https://byronli0207.github.io/quadTail/)
 
 ## Run the tests
 
@@ -340,33 +342,28 @@ R_n=P(N\ge n,\ Q>q)
 \le \exp(-an-tq)(1-2bt)^{-r}G(v)=B_n.
 $$
 
-The exact-arithmetic interval is $[L_n,\min(1,L_n+B_n)]$. The bound
-$B_n/L_n$ controls the relative truncation error and determines when
-each threshold stops. The mass and adjacent-term rules use the same
-coefficients and survival evaluator. The adjacent-term rule uses up to
-four terms from integration by parts of the gamma integral and may
-evaluate the first omitted term at a checkpoint. The tight variant checks
-the first two omitted terms on the eligible log-concave domain, including
-positive real Gamma shapes. The
-[technical note](../paper/truncation.md) derives the stopping rules and
-documents when each comparison applies.
+The exact-arithmetic interval is $[L_n,\min(1,L_n+B_n)]$. The series
+stops when $B_n/L_n$ meets the requested relative tolerance at that
+threshold. Other ways to bound the omitted terms use their total mixture
+weight or compare consecutive contributions to the tail. The derivations
+give the conditions for each bound. [Technical note](../paper/truncation.md)
 
 ## Validation
 
-The grid goes below 10<sup>−650</sup> and includes wide spectra that
-exhaust the term budget. Exact binary64 input fields are shared by R and
-the reference generators. The [high-precision endpoint audit](../validation/endpoint_precision.csv)
+The grid goes below 10<sup>−650</sup> and includes widely separated weights
+that exhaust the term budget. R and the reference calculations use the same
+double-precision inputs. The [high-precision endpoint audit](../validation/endpoint_precision.csv)
 compares the computed endpoints to 35-digit log references. The
 [decision precision audit](../validation/precision_audit.csv) independently
 checks a near-limit weighted tail, two near-cutoff exponential cases and a
 cutoff below the ordinary probability range.
 
-At the highlighted threshold, the joint, mass, four-term ratio and tight
-ratio rules include 22, 34, 18 and 18 terms. In the three-scale example at
-$q = 6000$, the tight ratio rule meets the target at a cap of 2,550 terms
-and the joint rule exhausts that budget. The [exact comparisons](../validation/range_proof.csv)
-include cases where joint stopping improves upon the simpler rules and
-cases where the tight ratio improves upon joint stopping.
+At the plotted threshold of 600, the four bounds meet the relative truncation
+target using 18 to 34 terms. The default uses 22. For weights 1, 2 and 4
+with two degrees of freedom each, at a threshold of 6000 and a cap of 2,550
+terms, the default bound misses the target. The bound that checks
+consecutive omitted terms meets it. [Term counts by method](../validation/paired_work.csv),
+[exact comparisons](../validation/range_proof.csv)
 
 Read the [pointwise estimates, faults and measurements](../validation/accuracy.csv)
 and the [validation protocol](../validation/README.md). The comparisons include
@@ -387,9 +384,10 @@ separates fresh process, loaded and batch timing scopes. The
 
 ### Certified decisions
 
-The installed R decision helper compares certified support or exponential
-bounds with the cutoff. It also encloses the log of a binary64 probability
-input. Use `log_alpha` when the cutoff is already in log space.
+The installed R decision helper makes a call when the entire proven
+p-value interval is at or below the cutoff, or entirely above it. It
+allows for rounding when converting a probability cutoff to a natural
+logarithm. To give the natural log directly, use `log_alpha`.
 
 ```r
 library(quadTail)
@@ -414,12 +412,13 @@ Run it from a local clone after setting up the [validation environment](#reprodu
 
 ### Fixed-design ridge score test
 
-The [Longley example](../inst/examples/longley-ridge.R) centers the public
-predictors and uses the eigenweights of a ridge smoother under independent
-Gaussian errors with known variance. The installed R predicate abstains
-for this mixture. For the observed statistic at a stress cutoff of
-10<sup>−36</sup>, Arb is undecided with four terms and certifies rejection
-with 256. [Certified checks](../validation/tail_certificates.csv)
+The Longley example centers the public predictors and uses the
+eigenweights of a ridge smoother under independent Gaussian errors with
+known variance. The R decision helper returns `undecided` for this
+mixture. At the illustrative cutoff of 10<sup>−36</sup>, the
+high-precision check is inconclusive with four terms. With 256 terms,
+it confirms rejection. [Longley example](../inst/examples/longley-ridge.R),
+[certified checks](../validation/tail_certificates.csv)
 
 The two calibration simulations use [independent reference critical
 values](../validation/ridge_critical_references.csv). One draws weighted
@@ -461,11 +460,10 @@ external comparisons finish and which accuracy values are available.
 
 ## Scope and prior work
 
-The interval bounds omitted positive mixture terms in exact arithmetic.
-The mixture guard is a floating-point diagnostic. The certified guarded
-cases are marked explicitly in the output. Very wide spectra can exhaust the term budget, and the general coefficient
-recurrence has quadratic time cost. The model requires independent central
-chi-square variables and strictly positive weights.
+Widely separated weights can exhaust the term budget. With different
+weights, the work of computing the coefficients grows quadratically
+with the number of terms. The model requires independent central chi-square
+variables and strictly positive weights. [Bounds and rounding](#read-the-bounds-and-status)
 
 - Ruben supplies the gamma mixture. The Farebrother wrapper in CompQuadForm
   takes the complement of a lower-tail series, and Davies uses
@@ -474,7 +472,7 @@ chi-square variables and strictly positive weights.
 - gx2 provides direct survival summation and log-precision ray integration.
   BACH exposes a relative error goal for weighted sums of one-degree
   chi-square variables. [gx2 methods](https://arxiv.org/abs/2404.05062) · [BACH](https://github.com/haplotype/BACH)
-- Related gamma-mixture work optimizes an omitted-mass exponential bound
-  for a uniform absolute truncation criterion. QuadTail applies the joint
-  count and tail event to pointwise relative stopping.
+- Related gamma-mixture work bounds the total probability mass omitted
+  from the series. QuadTail also uses the threshold to determine when the
+  omitted terms are small relative to the tail being estimated.
   [Gamma-mixture truncation analysis](https://arxiv.org/html/2611.08689v1#S3.SS3)

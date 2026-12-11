@@ -206,19 +206,25 @@ function drawBound(choices, selected) {
   set("bound-track", { x1: left, x2: right });
   set("bound-target", { x1: x(target), x2: x(target) });
   set("bound-dot", { cx: x(observed) });
-  set("bound-scale-low", { x: left });
-  set("bound-scale-high", { x: right });
-  set("bound-scale-target", { x: Math.max(39, Math.min(width - 39, x(target))) });
-  document.getElementById("bound-scale-low").textContent = "10" + superscript(lower);
-  document.getElementById("bound-scale-high").textContent = "10" + superscript(upper);
-  document.getElementById("bound-scale-target").textContent =
-    "Target " + scientificText(selected.rel_tol);
+  const lowLabel = set("bound-scale-low", { x: left });
+  const highLabel = set("bound-scale-high", { x: right });
+  const targetLabel = document.getElementById("bound-scale-target");
+  lowLabel.textContent = "10" + superscript(lower);
+  highLabel.textContent = "10" + superscript(upper);
+  targetLabel.textContent = "Target " + scientificText(selected.rel_tol);
+  const labelGap = 8;
+  const lowBox = lowLabel.getBBox();
+  const targetHalfWidth = targetLabel.getBBox().width / 2;
+  const minLabelX = lowBox.x + lowBox.width + labelGap + targetHalfWidth;
+  const maxLabelX = highLabel.getBBox().x - labelGap - targetHalfWidth;
+  set("bound-scale-target", { x: Math.max(minLabelX, Math.min(maxLabelX, x(target))) });
   document.getElementById("bound-readout").textContent =
     "Relative truncation bound " + probabilityText(selected.log_relative_bound);
 
   function set(id, attributes) {
     const element = document.getElementById(id);
     for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+    return element;
   }
 }
 
