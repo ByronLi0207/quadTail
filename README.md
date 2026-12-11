@@ -2,6 +2,8 @@
 
 Use this R package to recompute very small p-values for score or kernel tests when you have the observed statistic and the positive weights of its null distribution. It evaluates the upper tail of a weighted sum of independent central chi-square variables.
 
+[Open the tail-bound demo](https://byronli0207.github.io/quadTail/).
+
 ![Log upper-tail probability against the threshold. quadTail follows the closed-form line down to 1e-64; Farebrother's method with a 1e-12 absolute target flattens near 1e-15.](docs/hero.png)
 
 ## Install
