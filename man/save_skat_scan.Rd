@@ -41,6 +41,12 @@ These functions support continuous weighted linear SKAT with rho equal to
 zero. The SSD path uses complete minor allele calls, all variants in each
 selected set, and default Beta(1, 25) weights. Use the prepared dosage path
 for imputed data, variants retained after filtering, or saved custom weights.
+\code{save_dosage_scan()} removes and reports membership rows for variants
+with constant dosage across all supplied samples. Each selected test needs at
+least one remaining variant, and the remaining count must match
+\code{N.Marker.Test} when supplied. The function checks the reconstructed
+statistic against \code{Q} before writing when full-precision \code{Q} is supplied.
+This checks the aggregate score. Keep the original weights for the null distribution.
 Join by the original text IDs, including leading zeros. If SKAT stripped
 zeros, use its complete results in SSD order. If IDs collided, restore the
 original text IDs in the complete results table before saving. The SSD path

@@ -471,14 +471,14 @@ skat_scan_export_command <- function(args, announce = TRUE, require_cutoff = FAL
     rows <- lapply(groups, function(i) {
         j <- index[i[1L]]
         g <- dosage[, columns[i], drop = FALSE]
-        varies <- apply(g, 2L, function(x) any(x != x[1L]))
+        varies <- quadTail:::scan_dosage_varies(g)
         z <- g[included, , drop = FALSE]
         keep <- varies & colMeans(z) > 0
         z <- sweep(z[, keep, drop = FALSE], 2L, multiplier[i][keep], "*")
         no_weights <- function() fail(i[1L], "variant_id",
                                       "no positive null weights. Review the original mask and dosage weights.")
         if (!ncol(z)) no_weights()
-        statistic <- sum(crossprod(z, res)^2) / (2 * s2)
+        statistic <- quadTail:::scan_dosage_statistic(z, res, s2)
         gram <- crossprod(qr.resid(design_qr, z)) / 2
         if (!is.finite(statistic) || any(!is.finite(gram)) ||
             (statistic > 0 && statistic < .Machine$double.xmin)) {
@@ -490,7 +490,7 @@ skat_scan_export_command <- function(args, announce = TRUE, require_cutoff = FAL
         # SKAT keeps eigenvalues above 1e-5 times the mean of the nonnegative eigenvalues.
         weights <- values[values > mean(values[values >= 0]) / 1e5]
         if (!length(weights) || any(weights < .Machine$double.xmin)) no_weights()
-        if (!is.null(archived_q) && abs(statistic - archived_q[j]) > 1e-8 * max(archived_q[j], scale)) {
+        if (!is.null(archived_q) && !quadTail:::scan_dosage_q_matches(statistic, archived_q[j], scale)) {
             archive_fail(j, "statistic", "Q does not match the saved model and dosages. Check the mask and weights.")
         }
         c(statistic = format_number(statistic), weights = paste(format_number(weights), collapse = ";"))

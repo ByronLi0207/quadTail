@@ -30,8 +30,8 @@ check_prepared_archive <- function() {
     metadata <- list(" Scan_ID " = "SYN-APOB", phenotype = "ApoB_mg_dL", phenotype_unit = "mg/dL",
                      model = "ApoB_mg_dL ~ age_years", alpha = 0.05, " PLANNED_TESTS " = "24,000",
                      collection_date = "12/7/2026")
-    save <- function(d = dosage, s = selected, m = metadata, membership = sets) {
-        save_dosage_scan(results, s, null, d, membership, m, output)
+    save <- function(d = dosage, s = selected, m = metadata, membership = sets, r = results) {
+        save_dosage_scan(r, s, null, d, membership, m, output)
     }
     stopifnot(identical(save(), output))
     archive <- readRDS(output)
@@ -61,7 +61,7 @@ check_prepared_archive <- function() {
 
     expect_error <- function(expr, component, column) {
         problem <- tryCatch(force(expr), error = conditionMessage)
-        stopifnot(is.character(problem), grepl(output, problem, fixed = TRUE),
+        stopifnot(is.character(problem), grepl(path_text(output), path_text(problem), fixed = TRUE),
                   grepl(component, problem, fixed = TRUE), grepl(column, problem, fixed = TRUE),
                   identical(readRDS(output), archive))
     }
@@ -75,6 +75,59 @@ check_prepared_archive <- function() {
     bad <- metadata[1:4]
     expect_error(save(m = bad), "(metadata)", "row 1, column 'cutoff'")
     expect_error(save(membership = sets[1L, , drop = FALSE]), "(selected)", "row 1, column 'SetID'")
+
+    check_dosage_q <- function() {
+        custom <- sets
+        custom$dosage_weight <- c(1, 2.5)
+        problem <- tryCatch(save(membership = custom), error = conditionMessage)
+        stopifnot("wrong dosage weights fail before saving" =
+                      grepl("Q does not match", problem, fixed = TRUE),
+                  grepl(path_text(output), path_text(problem), fixed = TRUE),
+                  grepl("(results): row 2, column 'Q'", problem, fixed = TRUE),
+                  grepl("000008", problem, fixed = TRUE),
+                  grepl("dosage_weight", problem, fixed = TRUE),
+                  identical(readRDS(output), archive))
+
+        matching <- results
+        matching$Q[2L] <- sum(copies * residuals(fit))^2 * 2.5^2 / (2 * variance)
+        stopifnot(identical(save(membership = custom, r = matching), output),
+                  identical(readRDS(output)$sets$dosage_weight, 2.5))
+        matching$Q <- NULL
+        stopifnot(identical(save(membership = custom, r = matching), output),
+                  is.null(readRDS(output)$archive$Q))
+        save()
+    }
+
+    check_monomorphic_membership <- function() {
+        with_fixed <- cbind(dosage, syn_fixed = 0)
+        membership <- sets[c(1L, 2L, 2L), , drop = FALSE]
+        membership[[2L]][2:3] <- c("syn_fixed", "syn_v1")
+        notices <- character()
+        saved <- withCallingHandlers(save(d = with_fixed, membership = membership), message = function(note) {
+            notices <<- c(notices, conditionMessage(note))
+            invokeRestart("muffleMessage")
+        })
+        saved_scan <- readRDS(saved)
+        stopifnot("monomorphic memberships are dropped with a note" =
+                      any(grepl("Removed 1 row from sets for variants with constant dosage.", notices, fixed = TRUE)),
+                  identical(saved_scan$sets$variant_id, "syn_v1"),
+                  identical(saved_scan$dosage, with_fixed),
+                  identical(saved_scan$archive, archive$archive))
+        with_fixed[, "syn_fixed"] <- 2
+        stopifnot(identical(suppressMessages(save(d = with_fixed, membership = membership)), output),
+                  identical(readRDS(output)$sets$variant_id, "syn_v1"))
+        save()
+
+        bad <- results
+        bad$N.Marker.Test[2L] <- 2
+        expect_error(save(d = with_fixed, membership = membership, r = bad),
+                     "(results)", "row 2, column 'N.Marker.Test'")
+        expect_error(save(d = with_fixed, membership = membership[2L, , drop = FALSE]),
+                     "(selected)", "row 1, column 'SetID'")
+    }
+
+    check_dosage_q()
+    check_monomorphic_membership()
 }
 
 check_prepared_archive()

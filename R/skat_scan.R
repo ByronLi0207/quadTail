@@ -107,7 +107,7 @@ scan_archive_results <- function(results, selected, output, ssd = NULL) {
         bad <- which(archive$N.Marker.Test > archive$N.Marker.All)
         if (length(bad)) fail(ix[bad[1L]], "N.Marker.Test", "use the original tested count, at most N.Marker.All.")
     }
-    archive
+    list(archive = archive, result_rows = ix)
 }
 
 scan_archive_write <- function(null, dosage, sets, archive, metadata, output) {
@@ -140,6 +140,17 @@ scan_archive_write <- function(null, dosage, sets, archive, metadata, output) {
         fail(1L, "alpha", "the original cutoff is too small to store. Check the saved plan.")
     }
 
+    temporary <- tempfile(".quad-tail-", tmpdir = dirname(output))
+    on.exit(unlink(temporary))
+    tryCatch({
+        saveRDS(list(null = null, dosage = dosage, sets = sets, archive = archive, metadata = metadata),
+                temporary)
+        if (!file.rename(temporary, output)) stop("could not replace the output file.")
+    }, error = function(e) stop(output, ": ", conditionMessage(e), call. = FALSE))
+    invisible(output)
+}
+
+scan_archive_null_rows <- function(null, dosage, output) {
     fail <- scan_archive_error(output, "null")
     if (!is.list(null) || !identical(null$out_type, "C") ||
         inherits(null, c("SKAT_NULL_Model_ADJ", "SKAT_NULL_Model_EMMAX"))) {
@@ -174,18 +185,24 @@ scan_archive_write <- function(null, dosage, sets, archive, metadata, output) {
             fail(1L, "sample_id", "restore dosage rows to the original null model sample order.")
         }
     }
-    temporary <- tempfile(".quad-tail-", tmpdir = dirname(output))
-    on.exit(unlink(temporary))
-    tryCatch({
-        saveRDS(list(null = null, dosage = dosage, sets = sets, archive = archive, metadata = metadata),
-                temporary)
-        if (!file.rename(temporary, output)) stop("could not replace the output file.")
-    }, error = function(e) stop(output, ": ", conditionMessage(e), call. = FALSE))
-    invisible(output)
+    included
+}
+
+scan_dosage_varies <- function(dosage) {
+    apply(dosage, 2L, function(x) any(x != x[1L]))
+}
+
+scan_dosage_statistic <- function(z, residuals, variance) {
+    sum(crossprod(z, residuals)^2) / (2 * variance)
+}
+
+scan_dosage_q_matches <- function(statistic, archived_q, scale) {
+    abs(statistic - archived_q) <= 1e-8 * max(archived_q, scale)
 }
 
 save_dosage_scan <- function(results, selected, null, dosage, sets, metadata, output) {
-    archive <- scan_archive_results(results, selected, output)
+    selection <- scan_archive_results(results, selected, output)
+    archive <- selection$archive
     fail <- scan_archive_error(output, "dosage")
     if (!is.matrix(dosage) || !is.numeric(dosage) || is.complex(dosage) || !nrow(dosage) || !ncol(dosage)) {
         fail(1L, "variant_id", "use a numeric matrix with samples in rows and variants in columns.")
@@ -202,9 +219,11 @@ save_dosage_scan <- function(results, selected, null, dosage, sets, metadata, ou
     rows <- which(sets$test_id %in% archive$test_id)
     keys <- match(sets$test_id[rows], archive$test_id)
     count <- tabulate(keys, nbins = nrow(archive))
+    selected_fail <- scan_archive_error(output, "selected")
+    result_fail <- scan_archive_error(output, "results")
     missing <- which(count == 0L)
     if (length(missing)) {
-        scan_archive_error(output, "selected")(missing[1L], "SetID", "add the retained variants for this test to sets.")
+        selected_fail(missing[1L], "SetID", "add the retained variants for this test to sets.")
     }
     membership <- scan_archive_text(sets$variant_id, "variant_id", sets_fail)[rows]
     duplicate <- anyDuplicated(data.frame(keys, membership))
@@ -217,8 +236,26 @@ save_dosage_scan <- function(results, selected, null, dosage, sets, metadata, ou
     if (nrow(invalid)) {
         fail(invalid[1L, 1L], variants[used[invalid[1L, 2L]]], "supply the original prepared dosage from 0 to 2.")
     }
-    major <- which(colMeans(values) > 1)
+    varies <- scan_dosage_varies(values)
+    means <- colMeans(values)
+    major <- which(varies & means > 1)
     if (length(major)) fail(1L, variants[used[major[1L]]], "use the minor allele coding from the original scan.")
+    keep <- varies[match(columns, used)]
+    dropped <- sum(!keep)
+    rows <- rows[keep]
+    keys <- keys[keep]
+    retained <- tabulate(keys, nbins = nrow(archive))
+    empty <- which(retained == 0L)
+    if (length(empty)) {
+        selected_fail(empty[1L], "SetID",
+                      "all supplied variants have constant dosage. Select a test with variable dosage.")
+    }
+    bad <- which(archive$N.Marker.Test != retained)
+    if (length(bad)) {
+        result_fail(selection$result_rows[bad[1L]], "N.Marker.Test",
+                    paste("the variant count after removing constant dosages differs from the original tested count.",
+                          "Supply the variants retained in the original test."))
+    }
     sets <- sets[rows, , drop = FALSE]
     if (!is.null(sets[["dosage_weight"]])) {
         sets$dosage_weight <- scan_archive_number(
@@ -226,13 +263,33 @@ save_dosage_scan <- function(results, selected, null, dosage, sets, metadata, ou
             function(row, column, detail) sets_fail(rows[row], column, detail), 0
         )
     }
-    sets$variant_id <- membership
-    bad <- which(archive$N.Marker.Test != count)
-    if (length(bad)) {
-        scan_archive_error(output, "selected")(bad[1L], "N.Marker.Test",
-                                               "supply only the variants retained in the original test.")
+    sets$variant_id <- membership[keep]
+    included <- scan_archive_null_rows(null, dosage, output)
+    if (!is.null(archive$Q)) {
+        multiplier <- sets[["dosage_weight"]]
+        columns <- columns[keep]
+        if (is.null(multiplier)) multiplier <- stats::dbeta(means / 2, 1, 25)[match(columns, used)]
+        design_qr <- qr(null[["X1"]])
+        groups <- split(seq_along(keys), keys)
+        for (i in seq_along(groups)) {
+            members <- groups[[i]]
+            z <- sweep(dosage[included, columns[members], drop = FALSE], 2L, multiplier[members], "*")
+            statistic <- scan_dosage_statistic(z, null[["res"]], null[["s2"]])
+            scale <- if (is.finite(statistic)) max(colSums(qr.resid(design_qr, z)^2)) / 2 else Inf
+            if (!is.finite(scale) || !scan_dosage_q_matches(statistic, archive$Q[i], scale)) {
+                result_fail(selection$result_rows[i], "Q",
+                            paste0("Q does not match the reconstructed statistic for test '", archive$test_id[i],
+                                   "'. Supply full-precision Q and check the original null model, dosages, ",
+                                   "retained variants and dosage_weight multipliers."))
+            }
+        }
     }
     scan_archive_write(null, dosage, sets, archive, metadata, output)
+    if (dropped) {
+        message(output, ": Removed ", dropped, if (dropped == 1L) " row" else " rows",
+                " from sets for variants with constant dosage.")
+    }
+    invisible(output)
 }
 
 open_ssd_with_ids <- function(ssd_file, info_file) {
@@ -274,7 +331,7 @@ save_ssd_scan <- function(results, selected, null, ssd, sample_id, metadata, out
     if (normalizePath(output, mustWork = FALSE) %in% files) {
         stop(output, ": choose an output path different from the SSD and info files.", call. = FALSE)
     }
-    archive <- scan_archive_results(results, selected, output, ssd)
+    archive <- scan_archive_results(results, selected, output, ssd)$archive
     fail <- scan_archive_error(files[1L], "SSD")
     chosen <- archive$test_id
     index <- match(chosen, ssd$SetInfo$SetID)
@@ -319,5 +376,6 @@ save_ssd_scan <- function(results, selected, null, ssd, sample_id, metadata, out
     }
     dosage <- dosage[, !duplicated(variants), drop = FALSE]
     rownames(dosage) <- sample_id
+    scan_archive_null_rows(null, dosage, output)
     scan_archive_write(null, dosage, sets, archive, metadata, output)
 }
