@@ -594,6 +594,37 @@ check_review_cli <- function() {
                   "**Batch file** weekly export.tsv" %in% table &&
                   any(startsWith(table, "| 0007\u03b2 | Caf\u00e9 &#124; Est |")))
 
+    air_input <- file.path(work, "weekly-air.tsv")
+    air_rows <- c(
+        "Test ID\tTest Statistic\tEigenvalues\tdf\tSampling Point\tAnalyte Pair\tReported p-value\tP-value Cutoff",
+        "AIR-074\t12\t1;2\t2\t007\tPM10 / inhalable dust\t0.078\t0.01",
+        "AIR-073\t28\t1;2\t2\t007\tPM2.5 / respirable dust\t0.021\t0.01",
+        "AIR-120\t22\t1;2\t2\t012\tPM2.5 / respirable dust\t0.006\t0.01"
+    )
+    write_utf8(air_rows, air_input)
+    stopifnot(run_batch_review(markdown, "--markdown", air_input) == 0L)
+    air_table <- readLines(markdown)
+    stopifnot("the air monitoring handoff identifies each comparison at the sampling point" =
+        "| test_id | Sampling Point | Analyte Pair | Old p | Upper p | Old call | New call |" %in% air_table &&
+        identical(air_table[startsWith(air_table, "| AIR-")], c(
+            "| AIR-073 | 007 | PM2.5 / respirable dust | 0.021 | 0.00182293 | above | at or below |",
+            "| AIR-120 | 012 | PM2.5 / respirable dust | 0.006 | 0.00815684 | at or below | at or below |",
+            "| AIR-074 | 007 | PM10 / inhalable dust | 0.078 | 0.0970954 | above | above |"
+        )))
+    stopifnot(run_cli(air_input) == 0L)
+    air_tails <- readLines(stdout)
+    write_utf8(c(air_tails[1L], rev(air_tails[-1L])), tails)
+    write_utf8(paste(air_rows, c("sampling_point\tanalyte_pair", "007B\tPM10 | inhalable dust",
+                                 "0007\tPM2.5 | respirable dust", "\tPM2.5 | respirable dust"), sep = "\t"),
+               air_input)
+    stopifnot(run_args(c("--markdown", "--focus", air_input, tails, markdown)) == 0L)
+    air_table <- readLines(markdown)
+    stopifnot("exact air monitoring headers win after joining out-of-order tails" =
+        identical(air_table[startsWith(air_table, "| AIR-")], c(
+            "| AIR-073 | 0007 | PM2.5 &#124; respirable dust | 0.021 | 0.00182293 | above | at or below |",
+            "| AIR-120 |  | PM2.5 &#124; respirable dust | 0.006 | 0.00815684 | at or below | at or below |"
+        )))
+
     write_utf8(c("test_id,statistic,weights", '007004,"12,34",1'), batch)
     previous_output <- read_bytes(report)
     stopifnot("a wrong decimal convention leaves the existing report intact" =

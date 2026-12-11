@@ -180,6 +180,29 @@ Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package
 | 007004 | 0.014 | 0.00612878 | above | at or below |
 | 007091 | 0.005 | 0.0946636 | at or below | above |
 
+### Review weekly air monitoring comparisons
+
+In `--markdown` reports from `--batch-review` or `--review`, `sampling_point` and `analyte_pair` identify each comparison. `Sampling Point` and `Analyte Pair` are fallback headers when the corresponding standard header is absent.
+
+Save this synthetic score-test export as `weekly-air.tsv`.
+
+```tsv
+Test ID	Test Statistic	Eigenvalues	df	Sampling Point	Analyte Pair	Reported p-value	P-value Cutoff
+AIR-074	12	1;2	2	007	PM10 / inhalable dust	0.078	0.01
+AIR-073	28	1;2	2	007	PM2.5 / respirable dust	0.021	0.01
+AIR-120	22	1;2	2	012	PM2.5 / respirable dust	0.006	0.01
+```
+
+```sh
+Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' --batch-review --markdown weekly-air.tsv air-handoff.md
+```
+
+| test_id | Sampling Point | Analyte Pair | Old p | Upper p | Old call | New call |
+| --- | --- | --- | --- | --- | --- | --- |
+| AIR-073 | 007 | PM2.5 / respirable dust | 0.021 | 0.00182293 | above | at or below |
+| AIR-120 | 012 | PM2.5 / respirable dust | 0.006 | 0.00815684 | at or below | at or below |
+| AIR-074 | 007 | PM10 / inhalable dust | 0.078 | 0.0970954 | above | above |
+
 ### Review equipment alarms with different cutoffs
 
 Use `--row-cutoffs` with `--batch-review` or `--review` when each test has its own saved cutoff. Fill every `scan_cutoff` cell or use `P-value Cutoff` as the fallback header. Both calls use that row's cutoff, shown in the handoff. Supply the per-test cutoffs as the only threshold source when using this flag.

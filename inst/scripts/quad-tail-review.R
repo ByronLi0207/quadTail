@@ -70,7 +70,8 @@ review_markdown <- function(path, data, summary, focus, inputs, scan_file, cutof
         }
     }
 
-    labels <- c(test_id = "test_id", station_id = "Station ID", gene = "gene", mask = "mask", old_p_value = "Old p",
+    labels <- c(test_id = "test_id", station_id = "Station ID", sampling_point = "Sampling Point",
+                analyte_pair = "Analyte Pair", gene = "gene", mask = "mask", old_p_value = "Old p",
                 p_upper = "Upper p", if (row_cutoffs) c(review_cutoff = "Cutoff"),
                 old_call = "Old call", review_result = "New call")
     if (focus) {
@@ -153,6 +154,7 @@ review_command <- function(args, command) {
         writeLines(c(usage, cutoff_help,
                      "Output is CSV. Use --markdown for a short handoff table.",
                      "Markdown includes station_id or Station ID when present.",
+                     "Markdown includes sampling_point (Sampling Point) and analyte_pair (Analyte Pair) when present.",
                      "Add --focus to show only selected, changed, or unresolved tests in Markdown."))
         return(invisible(NULL))
     }
@@ -236,7 +238,9 @@ review_command <- function(args, command) {
     batch <- workflow_read(batch_path, character(), delimiter, read_path = files[1L])
     batch_header <- names(batch$columns)
     review_aliases <- list(old_p_value = "reported_p_value", scan_cutoff = "p_value_cutoff")
-    if (markdown) review_aliases$station_id <- "station_id"
+    markdown_aliases <- list(station_id = "station_id", sampling_point = "sampling_point",
+                             analyte_pair = "analyte_pair")
+    if (markdown) review_aliases <- c(review_aliases, markdown_aliases)
     columns <- tryCatch(
         c(batch_columns(batch_header, batch$header_line, "test_id"),
           csv_match_columns(batch_header, batch$header_line, review_aliases)),
@@ -389,8 +393,9 @@ review_command <- function(args, command) {
                        sum(result == "at or below cutoff"), sum(result == "above cutoff"),
                        sum(result == "review needed"), cutoff_summary)
     if (markdown) {
-        station_column <- sources[["station_id"]]
-        if (!is.na(station_column)) data$station_id <- data[[station_column]]
+        display_columns <- sources[names(markdown_aliases)]
+        display_columns <- display_columns[!is.na(display_columns)]
+        data[names(display_columns)] <- data[unname(display_columns)]
         review_markdown(files[3L], data, summary, focus, inputs, scan_file, source_description, row_cutoffs)
     } else {
         workflow_write(files[3L], data)
