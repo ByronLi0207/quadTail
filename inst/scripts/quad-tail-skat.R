@@ -252,7 +252,7 @@ skat_scan_numbers <- function(x, column, fail, lower, upper = Inf, allow_subnorm
     x
 }
 
-skat_scan_export_command <- function(args) {
+skat_scan_export_command <- function(args, announce = TRUE, require_cutoff = FALSE) {
     usage <- "Usage: quad-tail-batch.R --skat-scan-export SCAN.rds OUTPUT.csv"
     if (identical(args, "--help") || identical(args, "-h")) {
         cat(usage, "\nSave the continuous null model, dosages, mask membership, archive and scan metadata with saveRDS.\n",
@@ -283,6 +283,20 @@ skat_scan_export_command <- function(args) {
     names(metadata) <- workflow_name(names(metadata))
     duplicate <- anyDuplicated(names(metadata))
     if (duplicate) fail(1L, names(metadata)[duplicate], "keep one value for each field.")
+    threshold_fields <- c("cutoff", "alpha", "planned_tests")
+    saved <- threshold_fields[!vapply(metadata[threshold_fields], is.null, logical(1))]
+    threshold <- setNames(lapply(saved, function(column) {
+        x <- metadata[[column]]
+        if (length(x) != 1L) fail(1L, column, "supply one number for the scan.")
+        skat_scan_numbers(x, column, fail, lower = 0, allow_subnormal = TRUE)
+    }), paste0("scan_", threshold_fields)[threshold_fields %in% saved])
+    workflow_scan_threshold(threshold, function(row, column, detail) {
+        fail(row, sub("^scan_", "", column), detail)
+    })
+    if (require_cutoff && !length(threshold)) {
+        fail(1L, "cutoff", "Save the original cutoff or both alpha and planned_tests in metadata.")
+    }
+    format_number <- function(x) sprintf("%.17g", x)
     text <- function(column, required = FALSE) {
         x <- metadata[[column]]
         if (is.null(x) && !required) return(NA_character_)
@@ -439,7 +453,6 @@ skat_scan_export_command <- function(args) {
         context$variant_weights <- "Saved dosage weights"
     }
     groups <- split(seq_along(index), factor(index, levels = seq_along(ids)))
-    format_number <- function(x) sprintf("%.17g", x)
     rows <- lapply(groups, function(i) {
         j <- index[i[1L]]
         g <- dosage[, columns[i], drop = FALSE]
@@ -481,8 +494,11 @@ skat_scan_export_command <- function(args) {
         result$old_p_method[missing] <- old_method
     }
     result <- cbind(result, as.data.frame(context), sample_count = n)
+    for (column in names(threshold)) result[[column]] <- workflow_threshold_text(threshold[[column]])
     workflow_write(output, result)
-    note <- if (is.null(archived_q)) "" else " Archived Q check passed."
-    cat(sprintf("Exported %d test(s) from %d samples.%s\n", nrow(result), n, note))
-    cat("Wrote ", output, "\n", sep = "")
+    if (announce) {
+        note <- if (is.null(archived_q)) "" else " Archived Q check passed."
+        cat(sprintf("Exported %d test(s) from %d samples.%s\n", nrow(result), n, note))
+        cat("Wrote ", output, "\n", sep = "")
+    }
 }

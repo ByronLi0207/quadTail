@@ -25,7 +25,7 @@
   <p class="byline">ByronLi0207<span id="demo-version"></span> · 2 Dec 2026</p>
   <p>For the weighted sum of two independent χ² variables with two degrees of freedom and weights 2.9 and 3, the closed-form upper tail at <em>q</em> = 600 is <strong id="intro-reference">available in the source data</strong><span id="intro-baseline"></span>.</p>
   <p id="intro-accuracy">QuadTail reports a log interval and tests its relative truncation bound against the requested target.</p>
-  <p>The chart uses a fixed example. <a href="#reproduce">Use your own inputs in R</a>.</p>
+  <p>The chart uses a fixed example. <a href="#your-test">Try your own numbers</a> or <a href="#reproduce">use your own inputs in R</a>.</p>
 
   <figure class="wide" id="tail-plot">
     <div class="controls" aria-label="Chart controls">
@@ -79,6 +79,18 @@
         <tbody id="output-record"></tbody>
       </table>
   </details>
+
+  <h2 id="your-test">Calculate a p-value</h2>
+  <p id="own-help">Enter one or two positive weights and whole-number degrees of freedom from 1 to 200. Separate numbers with commas. With two different weights, enter 2 degrees of freedom for each. <a href="#reproduce">Use R for other inputs</a>.</p>
+  <form id="own-test" aria-describedby="own-help" novalidate>
+    <div class="controls">
+      <label>Statistic <input name="statistic" type="text" inputmode="decimal" size="12" value="600"></label>
+      <label>Weights <input name="weights" type="text" size="12" value="2.9, 3"></label>
+      <label>Degrees of freedom <input name="df" type="text" size="12" value="2, 2"></label>
+      <button type="submit">Calculate</button>
+    </div>
+    <output class="readout" id="own-result" aria-live="polite"></output>
+  </form>
 
   <h2 id="truncation">Truncation bounds</h2>
   <p>Each stopping rule bounds the contribution of the omitted terms in the gamma mixture. See the <a href="https://github.com/ByronLi0207/quadTail/blob/main/docs/details.md#method">method derivation in the guide</a>.</p>

@@ -68,7 +68,7 @@ check_review_cli <- function() {
         identical(result$cohort[2L], "Cohorte \u00e9"),
         all(result$mask == "pLoF"), all(result$phenotype_unit == "mg/dL"),
         result$sample_count[1L] == 1250, result$old_p_value[1L] == 1e-13,
-        !any(c("weights", "statistic", "notes") %in% names(result)),
+        !any(c("weights", "statistic", "notes", "review_reason", "review_cutoff_source") %in% names(result)),
         identical(result$q, result$skat_q), all(result$q_difference == 0),
         "an underflowed tail ranks on the original log scale" = result$p_upper[1L] == 0,
         abs(result$minus_log10_p_upper[1L] - 347.435585522601) < 1e-8,
@@ -106,8 +106,10 @@ check_review_cli <- function() {
         "Markdown prints the same nonzero underflowed bound as focus" =
             identical(rows[3L], paste0("| 0001&#124;A | GENE01 | pLoF | 1e-13 | ", upper_text,
                                        " | at or below | at or below |")),
-        identical(rows[4L], "| 0005 | GENE05 | pLoF | 0.5 | 0.00247875 | above | review needed |"),
-        identical(rows[7L], "| 0003 | GENE03 | pLoF |  |  |  | review needed |"),
+        identical(rows[4L], paste0("| 0005 | GENE05 | pLoF | 0.5 | 0.00247875 | above | ",
+                                  "review needed (precision limit reached) |")),
+        endsWith(rows[5L], "| review needed (term_limit: reached the series term limit) |"),
+        identical(rows[7L], "| 0003 | GENE03 | pLoF |  |  |  | review needed (numeric_limit: outside the numerical range) |"),
         "only definite calls are compared" = any(endsWith(table, "0 of 2 comparable calls changed.")),
         "the report defines its upper bound" =
             any(startsWith(table, "Upper p is the upper bound of the p-value interval.")),
@@ -164,13 +166,29 @@ check_review_cli <- function() {
                   length(parts) == 2L && parts[1L] >= 1 && parts[1L] < 10 && parts[2L] == -399 &&
                   abs(log(parts[1L]) + parts[2L] * log(10) - as.numeric(log_p)) < 1e-5)
 
-    write_utf8(bom(c(
+    write_utf8(c("test_id,statistic,weights", "span,2,1", "split,2,1", "settled,2,1"), batch)
+    write_utf8(c(tail_lines[1L],
+                 "span,0.0183156388887342,-5,-4,converged,TRUE,FALSE",
+                 "split,0.0183156388887342,-5,-4,split,FALSE,FALSE",
+                 "settled,0.00673794699908547,-5,-5,exact,TRUE,FALSE"), tails)
+    stopifnot(run(markdown, c("--markdown", "--focus", "--cutoff", "0.01")) == 0L)
+    table <- readLines(markdown, encoding = "UTF-8")
+    stopifnot("a split and a converged interval get distinct explanations" =
+                  any(startsWith(table, "| split |") &
+                      endsWith(table, "review needed (split: stopping target not met) |")) &&
+                  any(startsWith(table, "| span |") &
+                      endsWith(table, "review needed (p-value interval spans the cutoff) |")),
+              "a definite call has no explanation" =
+                  any(startsWith(table, "| settled |") & endsWith(table, "| at or below |")))
+
+    candidate_batch <- c(
         "test_id,statistic,weights,df,gene,mask,old_p_value,model,phenotype_unit,scan_id,old_p_method,skat_version",
         "0001,30,1,2,GENE01,pLoF,3e-7,LDL_C ~ age_years,mg/dL,000042,Davies,2.2.5",
         "",
         "0002,24,1,2,GENE02,pLoF,2.5e-6,LDL_C ~ age_years,mg/dL,000042,Davies,2.2.5",
         "0003,10,1,2,GENE03,pLoF,0.006,LDL_C ~ age_years,mg/dL,000042,Davies,2.2.5"
-    )), batch)
+    )
+    write_utf8(bom(candidate_batch), batch)
     stopifnot("the batch command generates the tail CSV" = run_cli(batch) == 0L,
               file.copy(stdout, tails, overwrite = TRUE))
     stopifnot("all three tests meet the default batch cutoff" = run(report) == 0L,
@@ -246,6 +264,50 @@ check_review_cli <- function() {
     stopifnot("review help describes the fixed cutoff" = run_args("--help") == 0L,
               any(grepl("--cutoff", readLines(stdout), fixed = TRUE)),
               any(grepl("--focus", readLines(stdout), fixed = TRUE)))
+
+    write_threshold <- function(fields) {
+        lines <- candidate_batch
+        populated <- which(nzchar(lines))
+        lines[populated] <- paste(lines[populated], fields, sep = ",")
+        write_utf8(bom(lines), batch)
+    }
+    plan <- c(" Scan_Alpha , SCAN_PLANNED_TESTS ", '0.05,"20,000"', ".05,20000", '5e-2,"20,000"')
+    write_threshold(plan)
+    stopifnot("review uses the whole scan plan even for a three-row selection" = run(report) == 0L)
+    planned <- read_report(report)
+    planned_cutoff <- 0.05 / 20000
+    stopifnot(all(planned$review_cutoff_source == "scan_alpha_and_planned_tests"),
+              all(abs(planned$review_cutoff / planned_cutoff - 1) < 1e-12),
+              identical(planned$review_result, ifelse(reference <= planned_cutoff,
+                                                     "at or below cutoff", "above cutoff")),
+              identical(planned$old_call, fixed$old_call), identical(planned$call_changed, fixed$call_changed))
+    stopifnot(run(markdown, "--markdown") == 0L)
+    table <- readLines(markdown, encoding = "UTF-8")
+    source <- which(table == "**Cutoff source** Saved scan alpha 0.05 / 20,000 planned tests.")
+    stopifnot("the plan is stated once before the handoff table" =
+                  length(source) == 1L && source < which(startsWith(table, "|"))[1L])
+
+    write_threshold(paste(plan, c(" Scan_cutoff ", "1e-5", "0.00001", "0.000010"), sep = ","))
+    stopifnot("an archived explicit cutoff takes precedence over a saved plan" = run(report) == 0L)
+    archived <- read_report(report)
+    stopifnot(all(archived$review_cutoff_source == "scan_cutoff"),
+              all(abs(archived$review_cutoff / 1e-5 - 1) < 1e-12),
+              identical(archived$review_result, ifelse(reference <= 1e-5, "at or below cutoff", "above cutoff")),
+              run(markdown, "--markdown") == 0L,
+              "**Cutoff source** Saved scan cutoff." %in% readLines(markdown, encoding = "UTF-8"))
+    stopifnot("an explicit command cutoff takes precedence over archive metadata" =
+                  run(report, c("--cutoff", "1e-8")) == 0L)
+    overridden <- read_report(report)
+    stopifnot(all(overridden$review_cutoff_source == "command_line"),
+              all(abs(overridden$review_cutoff / 1e-8 - 1) < 1e-12),
+              all(overridden$review_result == "above cutoff"), all(overridden$old_call == "above"),
+              run(markdown, c("--markdown", "--cutoff", "1e-8")) == 0L,
+              "**Cutoff source** Command line (--cutoff)." %in% readLines(markdown, encoding = "UTF-8"))
+
+    write_threshold(c("scan_cutoff", "2.5e-6", "3e-6", "2.5e-6"))
+    expect_bad_input(bad_output, paste0(batch, ": line 4, column 'scan_cutoff'"), "same")
+    write_threshold(c("scan_alpha,scan_planned_tests", "0.05,20000", "0.05,19999.5", "0.05,20000"))
+    expect_bad_input(bad_output, paste0(batch, ": line 4, column 'scan_planned_tests'"), "whole number")
 }
 
 check_review_cli()

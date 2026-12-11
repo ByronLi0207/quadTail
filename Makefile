@@ -55,9 +55,10 @@ check:
 	TMPDIR="$(WORK_DIR)/tmp" R_LIBS_USER="$(WORK_DIR)/library" \
 	    $(R) CMD check $(CHECK_FLAGS) "quadTail_$(PKG_VERSION).tar.gz"
 
-test-browser:
+test-browser: install
 	mkdir -p "$(WORK_DIR)/tmp"
 	TMPDIR="$(WORK_DIR)/tmp" UV_CACHE_DIR="$(WORK_DIR)/uv-cache" \
+	    R_LIBS_USER="$(WORK_DIR)/library" QUADTAIL_RSCRIPT="$(RSCRIPT)" \
 	    UV_PYTHON_DOWNLOADS=never PYTHONDONTWRITEBYTECODE=1 \
 	    uv run --no-project --python "$(PYTHON)" --with playwright==1.48.0 \
 	    python validation/check_demo.py

@@ -10,6 +10,49 @@ const boundChart = document.getElementById("bound-chart");
 const rows = typeof DEMO_ROWS === "undefined" ? [] : DEMO_ROWS;
 const endpointDigits = 12;
 
+document.getElementById("own-test").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const form = new FormData(event.currentTarget);
+  const result = document.getElementById("own-result");
+  delete result.dataset.value;
+  try {
+    const statistic = form.get("statistic").trim();
+    const grouped = /^[+\-]?[1-9]\d{0,2}(,\d{3})+(\.\d*)?([eE][+\-]?\d+)?$/;
+    const q = inputNumber(grouped.test(statistic) ? statistic.replaceAll(",", "") : statistic);
+    const weights = form.get("weights").split(",").map(inputNumber);
+    const df = form.get("df").split(",").map(inputNumber);
+    const minNormal = 2 ** -1022;
+    if (!Number.isFinite(q) || q < 0 || (q > 0 && q < minNormal)) {
+      throw new Error("Enter a finite nonnegative statistic. Use a dot for the decimal point.");
+    }
+    if (weights.length > 2 || weights.some((w) => !Number.isFinite(w) || w < minNormal)) {
+      throw new Error("Enter one or two positive weights, separated by a comma.");
+    }
+    if (df.length !== weights.length || df.some((v) => !Number.isInteger(v) || v < 1 || v > 200)) {
+      throw new Error("Enter one whole number from 1 to 200 per weight.");
+    }
+    const smaller = Math.min(...weights);
+    const larger = Math.max(...weights);
+    if (smaller !== larger && df.some((v) => v !== 2)) {
+      throw new Error("For two different weights, enter 2, 2 for degrees of freedom.");
+    }
+    const scaled = halfScaled(q, smaller);
+    if (q > 0 && (scaled < minNormal || scaled >= 2 ** 26)) {
+      throw new Error("The statistic relative to the weights is outside the numerical range. Check their scale or use R.");
+    }
+    const logP = smaller === larger ? chiSquareLogTail(scaled, df.reduce((a, b) => a + b)) :
+      closedFormLogTail(q, [smaller, larger]);
+    if (!Number.isFinite(logP)) {
+      throw new Error("The calculation did not converge. Use R to check this input.");
+    }
+    const p = logP >= -30 ? String(Number(Math.exp(logP).toPrecision(6))) : probabilityText(logP);
+    result.dataset.value = String(logP);
+    result.textContent = "Upper-tail p-value " + p + ". Natural log " + Number(logP.toPrecision(10)) + ".";
+  } catch (error) {
+    result.textContent = error.message;
+  }
+});
+
 if (rows.length > 0) {
   document.getElementById("demo-version").textContent = " · version " + DEMO_VERSION;
   const thresholds = [...new Set(rows.map((row) => row.q))].sort((a, b) => a - b);
@@ -186,10 +229,65 @@ function spotlightRow(row) {
   return tr;
 }
 
-function closedFormLogTail(q) {
-  const [a, b] = DEMO_WEIGHTS;
-  const gap = (b - a) / (2 * a * b);
-  return -q / (2 * b) + Math.log1p(a / (b - a) * -Math.expm1(-gap * q));
+function inputNumber(field) {
+  const text = field.trim();
+  if (!/^[+\-]?(\d+(\.\d*)?|\.\d+)([eE][+\-]?\d+)?$/.test(text)) return NaN;
+  const value = Number(text);
+  return value === 0 && /[1-9]/.test(text.split(/[eE]/)[0]) ? NaN : value;
+}
+
+function halfScaled(q, weight) {
+  return weight <= Number.MAX_VALUE / 2 ? q / (2 * weight) : (q / weight) / 2;
+}
+
+function closedFormLogTail(q, weights = DEMO_WEIGHTS) {
+  const [a, b] = weights;
+  const x = halfScaled(q, b);
+  const gap = halfScaled(q, a) * ((b - a) / b);
+  const added = gap === 0 ? x : x * (-Math.expm1(-gap) / gap);
+  if (x < 1e-4) {
+    // Recover the leading terms after cancellation when the tail is near one.
+    const difference = gap < 1e-4 ? x * gap * (-0.5 + gap * (1 / 6 - gap / 24)) : added - x;
+    const rest = added ** 2 * (-0.5 + added * (1 / 3 - added / 4));
+    return difference + rest;
+  }
+  return Math.log1p(added) - x;
+}
+
+function chiSquareLogTail(x, df) {
+  if (x === 0 || df === 2) return -x;
+  const shape = df / 2;
+  const first = df % 2 === 0 ? 1 : 0.5;
+  let logGamma = first === 1 ? 0 : 0.5 * Math.log(Math.PI);
+  for (let s = first; s < shape; s++) logGamma += Math.log(s);
+  const logScale = shape * Math.log(x) - x - logGamma;
+  const tolerance = 2 * Number.EPSILON;
+  // See the series and continued fraction for normalized incomplete gamma
+  // functions in https://dlmf.nist.gov/8.25.
+  if (x < shape + 1) {
+    let term = 1 / shape;
+    let sum = term;
+    for (let n = 1; n <= 1000; n++) {
+      term *= x / (shape + n);
+      sum += term;
+      if (term <= tolerance * sum) return Math.log1p(-Math.exp(logScale + Math.log(sum)));
+    }
+  } else {
+    let b = x + 1 - shape;
+    let d = 1 / b;
+    let c = 1e300;
+    let reciprocal = d;
+    for (let n = 1; n <= 1000; n++) {
+      const a = n * (shape - n);
+      b += 2;
+      d = 1 / (b + a * d);
+      c = b + a / c;
+      const change = c * d;
+      reciprocal *= change;
+      if (Math.abs(change - 1) <= tolerance) return logScale + Math.log(reciprocal);
+    }
+  }
+  return NaN;
 }
 
 function drawBound(choices, selected) {

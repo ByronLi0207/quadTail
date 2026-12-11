@@ -94,7 +94,7 @@ read_csv_lines <- function(path) {
     )
 }
 
-batch_csv <- function(path, max_terms, details) {
+batch_csv <- function(path, max_terms, details, output_file = stdout(), warn = TRUE) {
     records <- drop_bom(read_csv_lines(path))
     invalid <- match(FALSE, validUTF8(records), nomatch = 0L)
     if (invalid) csv_error(invalid, 1L, "expected UTF-8 text. Save the file as UTF-8 CSV.")
@@ -177,10 +177,10 @@ batch_csv <- function(path, max_terms, details) {
     )
     ids <- gsub('"', '""', test_id, fixed = TRUE)
     output <- c(paste0('"test_id",', output[1L]), paste0('"', ids, '",', output[-1L]))
-    writeLines(enc2utf8(output), useBytes = TRUE)
+    writeLines(enc2utf8(output), con = output_file, useBytes = TRUE)
     numeric_count <- sum(unresolved)
     missed <- which(!tolerance_met)
-    if (length(missed)) {
+    if (warn && length(missed)) {
         affected <- split(lines[-1L][missed], status[missed])
         locations <- vapply(affected, function(line) {
             label <- if (length(line) == 1L) "line" else "lines"
@@ -246,20 +246,24 @@ if (length(args) == 1L && args %in% c("--help", "-h")) {
                  "Use --details to append the reported term count as the terms column.",
                  "", "Use --skat-export --help for a continuous SKAT export.",
                  "Use --skat-scan-export --help to export an existing continuous SKAT scan.",
+                 "Use --skat-scan-review --help to review a saved scan at its original cutoff.",
                  "Use --review --help to join batch input and results."))
     quit(save = "no", status = 0L)
 }
-if (length(args) && args[1L] %in% c("--skat-export", "--skat-scan-export", "--review")) {
+if (length(args) && args[1L] %in% c("--skat-export", "--skat-scan-export", "--skat-scan-review", "--review")) {
     status <- tryCatch({
         scripts <- system.file("scripts", package = "quadTail", mustWork = TRUE)
         source(file.path(scripts, "quad-tail-workflow.R"), local = TRUE)
-        if (args[1L] %in% c("--skat-export", "--skat-scan-export")) {
+        if (args[1L] != "--review") {
             source(file.path(scripts, "quad-tail-skat.R"), local = TRUE)
-            if (args[1L] == "--skat-export") skat_export_command(args[-1L]) else
-                skat_scan_export_command(args[-1L])
-        } else {
+        }
+        if (args[1L] %in% c("--review", "--skat-scan-review")) {
             source(file.path(scripts, "quad-tail-review.R"), local = TRUE)
-            review_command(args[-1L])
+            review_command(args[-1L], from_scan = args[1L] == "--skat-scan-review")
+        } else if (args[1L] == "--skat-export") {
+            skat_export_command(args[-1L])
+        } else {
+            skat_scan_export_command(args[-1L])
         }
         0L
     }, error = function(e) {

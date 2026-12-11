@@ -194,7 +194,7 @@ The export uses SKAT's weighted linear model for a continuous trait, with `rho =
 
 The review joins by exact `test_id` and ranks smaller upper bounds first using `minus_log10_p_upper`. The CSV keeps the nonempty batch metadata and the log bounds. Both export and review CSVs omit empty columns. In Excel, import any all-digit ID column as text to keep leading zeros.
 
-The default review cutoff is 0.05 divided by the number of tests in the input CSV. Use `--cutoff` to carry over the original cutoff from a larger scan. Rows with unresolved or limited precision, missed tolerance, or an interval that crosses the review cutoff are marked `review needed`.
+The review uses the saved scan cutoff when the batch carries one. A batch without saved cutoff metadata defaults to 0.05 divided by the number of tests in the input CSV. Use `--cutoff` to set a cutoff explicitly. Rows with unresolved or limited precision, missed tolerance, or an interval that crosses the review cutoff are marked `review needed`. Markdown adds the reason to that call, such as `term_limit` when the series reached its term limit or `split` when split bounds missed the stopping target.
 
 ### Read the handoff table
 
@@ -223,9 +223,9 @@ The old call uses the reported old p-value. The new call uses the interval and i
 
 From the root of a local clone, run these commands with quadTail installed. The [example batch](../examples/skat-review-batch.csv) contains three synthetic LDL-C test summaries with illustrative old p-values.
 
-A scan with 20,000 planned tests at a Bonferroni alpha of 0.05 uses a p-value cutoff of `2.5e-6`. Pass that cutoff directly when you review a subset. The value must be greater than zero and at most one. Both calls use the same cutoff. The CSV records it in `review_cutoff`. The `review_alpha` column appears when the review calculates the cutoff from the input row count.
+A scan with 20,000 planned tests at a Bonferroni alpha of 0.05 uses a p-value cutoff of `2.5e-6`. Pass that cutoff directly when reviewing a subset whose batch CSV lacks saved cutoff metadata. The value must be greater than zero and at most one. Both calls use the same cutoff. The CSV records it in `review_cutoff`. The `review_alpha` column appears when the review calculates the cutoff from alpha and a test count.
 
-For a matching archived scan, [export the saved scan](#export-a-saved-skat-scan) or put its IDs and p-values in `test_id` and `old_p_value`. Keep the exported statistics and weights and pass the archived cutoff with `--cutoff`.
+For a matching archived scan, [export the saved scan](#export-a-saved-skat-scan) or put its IDs and p-values in `test_id` and `old_p_value`. The export carries the saved threshold in `scan_cutoff` or in both `scan_alpha` and `scan_planned_tests`. Any such column must have the same value on each row. `--cutoff` takes priority and records the override in `review_cutoff_source` when saved metadata is present.
 
 ```sh
 Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' examples/skat-review-batch.csv > review-tail.csv
@@ -264,6 +264,7 @@ saveRDS(list(null = null, dosage = dosage, sets = sets, archive = archive,
 - `sets` has one row per test and variant, with `variant_id` and either `test_id` or the `gene` and `mask` pair. Use the variants retained in the original analysis. The default Beta(1, 25) weights use minor allele frequencies from all dosage rows. For other weighting or frequency settings, add `dosage_weight` with each original dosage multiplier from SKAT's `weights` argument, or its equivalent. [SKAT weight settings](https://search.r-project.org/CRAN/refmans/SKAT/html/SKAT.html)
 - `archive` has one row per test with text `test_id` and numeric `old_p_value`. `analysis_test_id` and `P_SKAT` also work. Keep ID columns as text when you import an archive into R. Optional `Q` or `statistic` is checked against the recomputed statistic. Supply Q at full precision. Optional `gene` or `gene_id`, `mask` or `annotation_mask`, and `old_p_method` are carried through. Joins use exact keys. When joining by gene and mask, each pair must identify one archived test in the scan.
 - `metadata` is a named list with `scan_id`, `phenotype`, `phenotype_unit` and `model`. You can also give `cohort`, `build`, `skat_version`, `old_p_method` and `collection_date`. Use an R `Date` or enter `YYYY-MM-DD`, `YYYY/MM/DD` or `M/D/YYYY`. Column names ignore case and surrounding spaces. Text numbers in the tables use a decimal point and can use standard grouping, such as `"1,250.5"`.
+- To carry the original threshold, save `cutoff` or save both `alpha` and `planned_tests`. The second form divides alpha by the original number of planned tests for a Bonferroni cutoff. Save the actual `cutoff` for other threshold rules. If you save both forms, `cutoff` takes priority.
 
 Run from a clone with quadTail installed. The [example script](../examples/skat-scan.R) creates synthetic LDL-C data in mg/dL and a saved scan with 60 samples and three tests.
 
@@ -288,6 +289,46 @@ The handoff starts with the totals and scan details. It shows one row in this ex
 | 00004001 | SYNGENE001 | pLoF | 1.86946e-11 | 1.86946e-11 | at or below | at or below |
 
 `--focus` includes every test at or below the cutoff, every changed call and every test that needs review. For the full CSV, use `--review` with a CSV output path. Its `old_call` and `call_changed` columns let you filter by the archived decision. A blank `call_changed` means the calls could not be compared. In Excel, import `test_id` as text to preserve leading zeros.
+
+### Review a saved SKAT scan in one command
+
+Use `--skat-scan-review` to read one local scan archive and write one handoff file. The archive must contain the original threshold. Both calls use that threshold, even when the archive holds only a shortlist. Use `--markdown --focus` for the handoff or omit both flags and give a `.csv` output path for the full results. The CSV includes the cutoff, its source and the p-value bounds on the log scale.
+
+The [SSD example](../examples/skat-ssd-scan.R) uses synthetic data. It fits a continuous LDL-C model for 640 samples and scans 120 masks over 300 variants with `SKAT.SSD.All()`. Each synthetic gene has a three-variant mask and a five-variant mask. LDL-C is in mg/dL, age is in years and dosages count minor allele copies. The archive records an original plan of 20,000 tests and alpha 0.05.
+
+Run from the root of a local clone with quadTail and SKAT installed.
+
+```sh
+Rscript --vanilla examples/skat-ssd-scan.R weekly-scan.rds
+Rscript --vanilla inst/scripts/quad-tail-batch.R --skat-scan-review --markdown --focus weekly-scan.rds weekly-handoff.md
+```
+
+```text
+Saved 120 SKAT tests from 640 synthetic samples.
+Wrote weekly-scan.rds
+Review: 2 at or below cutoff, 118 above cutoff, 0 need review (cutoff 2.5e-06).
+Wrote weekly-handoff.md
+```
+
+The handoff starts with the counts, cutoff source, model and units. Here are the threshold and result rows from the example.
+
+**Cutoff source** Saved scan alpha 0.05 / 20,000 planned tests.
+
+| Test ID | Gene | Mask | Old p | Upper p bound | Old call | New call |
+| --- | --- | --- | --- | --- | --- | --- |
+| 00004104 | SYNGENE002 | pLoF+missense | 3.16109e-07 | 2.15219e-07 | at or below | at or below |
+| 00004101 | SYNGENE001 | pLoF | 9.36752e-07 | 9.21448e-07 | at or below | at or below |
+
+To convert an earlier SSD scan, source the example script in R and use `save_ssd_scan()`. Supply the original `SKAT.SSD.All()$results` table, the selected `SetID`, `gene` and `mask` columns, the original null model, the open SSD and the original sample IDs in SSD row order. Keep `SetID` as text. If SKAT stripped leading zeros, use the complete results in SSD order and the original SSD info file to restore the keys. The example reads each selected set by its SSD index and keeps its p-value and original ID. [SKAT scan results](https://search.r-project.org/CRAN/refmans/SKAT/html/SKAT.SSD.All.html) and [SSD genotype reader](https://search.r-project.org/CRAN/refmans/SKAT/html/Get_Genotypes_SSD.html)
+
+```r
+source("examples/skat-ssd-scan.R")
+ssd <- open_ssd_with_ids("original.ssd", "original.info")
+save_ssd_scan(scan_results, selected, null_model, ssd, sample_id, metadata, "weekly-scan.rds")
+SKAT::Close_SSD()
+```
+
+The SSD example assumes complete minor-allele calls, default Beta(1, 25) weights and no dropped variants in the selected masks. For imputed dosages or a scan with other variant settings, save the prepared dosages, retained variants and weights from that run as described above.
 
 ## See the tail plot
 

@@ -8,13 +8,17 @@ check_skat_scan_cli <- function() {
     output <- file.path(work, "tail input.csv")
     stdout <- file.path(work, "stdout")
     stderr <- file.path(work, "stderr")
-    run <- function(args) {
-        system2(file.path(R.home("bin"), "Rscript"), c("--vanilla", shQuote(c(script, args))),
+    run_script <- function(script_path, args) {
+        system2(file.path(R.home("bin"), "Rscript"), c("--vanilla", shQuote(c(script_path, args))),
                 stdout = stdout, stderr = stderr,
                 env = c(paste0("R_LIBS=", shQuote(paste(.libPaths(), collapse = .Platform$path.sep))),
                         "LC_ALL=C"))
     }
+    run <- function(args) run_script(script, args)
     run_export <- function(path = output) run(c("--skat-scan-export", input, path))
+    run_review <- function(path, flags = character(), archive = input) {
+        run(c("--skat-scan-review", flags, archive, path))
+    }
     slash <- function(path) chartr("\\", "/", path)
     bytes <- function(path) readBin(path, "raw", n = file.size(path))
     read_result <- function(path) {
@@ -116,6 +120,72 @@ check_skat_scan_cli <- function() {
                   all(as.numeric(tail$log_upper) >= log(expected_tail) - 1e-10) &&
                   max(abs(as.numeric(tail$p_upper) / expected_tail - 1)) < 2e-8)
 
+    report <- file.path(work, "scan review.csv")
+    handoff <- file.path(work, "scan handoff.md")
+    stopifnot("direct review help documents the archive path" = run(c("--skat-scan-review", "--help")) == 0L,
+              any(grepl("SCAN.rds", readLines(stdout), fixed = TRUE)),
+              "direct review requires the saved threshold" = run_review(report) == 1L,
+              !file.exists(report),
+              any(grepl("Save the original cutoff or both alpha and planned_tests in metadata.",
+                        readLines(stderr), fixed = TRUE)))
+    planned <- scan
+    planned$metadata[[" Alpha "]] <- 0.05
+    planned$metadata[[" PLANNED_TESTS "]] <- "20,000"
+    planned$archive[[" P_SKAT "]] <- c("2.5e-6", "0.9")
+    saveRDS(planned, input)
+    previous_files <- list.files(work, all.files = TRUE, no.. = TRUE)
+    stopifnot("direct review writes one Excel UTF-8 CSV under the C locale" = run_review(report) == 0L,
+              identical(setdiff(list.files(work, all.files = TRUE, no.. = TRUE), previous_files), basename(report)),
+              identical(bytes(report)[1:3], as.raw(c(239, 187, 191))))
+    lines <- readLines(stdout)
+    direct <- read_result(report)
+    cutoff <- 0.05 / 20000
+    stopifnot(grepl("^Review: 0 at or below cutoff, 2 above cutoff, 0 need review \\(cutoff 2\\.5e-0?6\\)\\.$",
+                    lines[1L]),
+              identical(slash(lines[2L]), paste("Wrote", slash(report))), length(lines) == 2L,
+              identical(direct$test_id, ids), identical(direct$gene, archive$gene_id),
+              identical(direct$mask, archive$annotation_mask),
+              max(abs(as.numeric(direct$p_upper) / expected_tail - 1)) < 2e-8,
+              all(abs(as.numeric(direct$review_cutoff) / cutoff - 1) < 1e-12),
+              all(direct$review_cutoff_source == "scan_alpha_and_planned_tests"),
+              identical(direct$review_result, ifelse(expected_tail <= cutoff, "at or below cutoff", "above cutoff")),
+              identical(direct$old_call, c("at or below", "above")), identical(direct$call_changed, c("TRUE", "FALSE")))
+
+    stopifnot("direct Markdown keeps the altered call and original units" =
+                  run_review(handoff, c("--markdown", "--focus")) == 0L)
+    lines <- readLines(handoff, encoding = "UTF-8")
+    rows <- lines[startsWith(lines, "|")]
+    context <- c("**Cutoff source** Saved scan alpha 0.05 / 20,000 planned tests.",
+                 "**Source file** LDL scan.rds", "**Cohort** Study \u00e9", "**Trait unit** mg/dL",
+                 "**Dosage unit** minor allele copies")
+    stopifnot(all(vapply(context, function(value) sum(lines == value) == 1L, TRUE)),
+              all(match(context, lines) < which(startsWith(lines, "|"))[1L]),
+              length(rows) == 3L, startsWith(rows[3L], "| 00004002 | 000021 | pLoF_missense |"),
+              endsWith(rows[3L], "| at or below | above |"))
+
+    stopifnot("the export carries the archived plan to the existing review command" = run_export() == 0L)
+    exported <- read_result(output)
+    stopifnot(all(as.numeric(exported$scan_alpha) == 0.05), all(as.numeric(exported$scan_planned_tests) == 20000),
+              !"scan_cutoff" %in% names(exported))
+    stopifnot(run(output) == 0L)
+    tails <- file.path(work, "scan tails.csv")
+    separate <- file.path(work, "separate review.csv")
+    stopifnot(file.copy(stdout, tails), run(c("--review", output, tails, separate)) == 0L,
+              identical(read_result(separate), direct))
+
+    explicit <- planned
+    explicit$metadata[[" Cutoff "]] <- 0.5
+    saveRDS(explicit, input)
+    stopifnot("an explicit saved cutoff takes precedence in direct review" = run_review(report) == 0L)
+    direct <- read_result(report)
+    stopifnot(all(direct$review_cutoff_source == "scan_cutoff"), all(as.numeric(direct$review_cutoff) == 0.5),
+              identical(direct$review_result, ifelse(expected_tail <= 0.5, "at or below cutoff", "above cutoff")))
+    previous_input <- bytes(input)
+    stopifnot("direct review cannot overwrite the scan archive" = run_review(input) == 1L,
+              identical(bytes(input), previous_input),
+              "direct focus requires Markdown" = run_review(handoff, "--focus") == 1L,
+              any(grepl("--focus with --markdown", readLines(stderr), fixed = TRUE)))
+
     by_mask <- scan
     archive_index <- match(sets$test_id, ids)
     by_mask$sets <- data.frame(variant_id = sets$variant_id, gene = archive$gene_id[archive_index],
@@ -200,10 +270,47 @@ check_skat_scan_cli <- function() {
     bad <- scan
     bad$metadata$collection_date <- "2/30/2026"
     expect_failure(bad, c("metadata", "collection_date", "date"))
+    bad <- scan
+    bad$metadata$alpha <- 0.05
+    expect_failure(bad, c("(metadata)", "row 1, column 'planned_tests'", "supply both alpha"))
+    bad <- planned
+    bad$metadata[[" PLANNED_TESTS "]] <- "20,00"
+    expect_failure(bad, c("(metadata)", "row 1, column 'planned_tests'", "standard thousands grouping"))
+    bad <- scan
+    bad$metadata$cutoff <- 1.25
+    expect_failure(bad, c("(metadata)", "row 1, column 'cutoff'", "at most 1"))
     saveRDS(scan, input)
     previous_input <- bytes(input)
     stopifnot("scan export cannot overwrite the saved scan" = run_export(input) == 1L &&
                   identical(bytes(input), previous_input))
+
+    # A source package excludes examples. A clone with SKAT can exercise the
+    # complete SSD conversion and review against the real SKAT API offline.
+    example <- file.path("examples", "skat-ssd-scan.R")
+    if (file.exists(example) && nzchar(system.file(package = "SKAT"))) {
+        weekly <- file.path(work, "weekly SSD scan.rds")
+        weekly_review <- file.path(work, "weekly review.csv")
+        status <- run_script(example, weekly)
+        if (status != 0L) stop(paste(readLines(stderr), collapse = "\n"), call. = FALSE)
+        saved <- readRDS(weekly)
+        ids <- sprintf("%08d", 4100L + seq_len(120L))
+        stopifnot("the SSD archive retains the original selected IDs and mask sizes" =
+                      identical(saved$archive$test_id, ids) &&
+                      identical(as.integer(table(saved$sets$test_id)), rep(c(3L, 5L), 60L)),
+                  identical(dim(saved$dosage), c(640L, 300L)),
+                  identical(rownames(saved$dosage), sprintf("SYN%04d", seq_len(640L))),
+                  identical(colnames(saved$null$X1), c("(Intercept)", "age_years", "sexM", "ancestry_PC1", "statin_use")),
+                  identical(saved$metadata$phenotype_unit, "mg/dL"),
+                  run_review(weekly_review, archive = weekly) == 0L)
+        reviewed <- read_result(weekly_review)
+        rank <- match(ids, reviewed$test_id)
+        stopifnot("review preserves the SSD keys as it ranks the tests" =
+                      nrow(reviewed) == length(ids) && !anyNA(rank) &&
+                      identical(reviewed$gene[rank], saved$archive$gene) &&
+                      identical(reviewed$mask[rank], saved$archive$mask),
+                  all(reviewed$review_cutoff_source == "scan_alpha_and_planned_tests"),
+                  all(abs(as.numeric(reviewed$review_cutoff) / (0.05 / 20000) - 1) < 1e-12))
+    }
 }
 
 check_skat_scan_cli()

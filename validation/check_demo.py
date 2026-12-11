@@ -1,6 +1,6 @@
 """Check the interactive chart in offline Chrome at desktop and mobile widths.
 
-Run with Playwright and a local installation of Chrome:
+Run with quadTail installed, Playwright, and a local installation of Chrome:
     uv run --no-project --with playwright==1.48.0 python validation/check_demo.py
 
 Check the complete CSV and JavaScript exports separately with
@@ -8,11 +8,16 @@ Rscript --vanilla validation/build_presentation.R --verify.
 """
 
 import argparse
+import csv
+import io
 import math
+import os
 import re
+import subprocess
 from bisect import bisect_right
 from decimal import Decimal, localcontext
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from urllib.parse import unquote, urlsplit
 
 from playwright.sync_api import sync_playwright
@@ -60,7 +65,11 @@ def verify_score_kernel_heading(page):
 
 
 def verify_own_inputs_link(page):
-    link = page.get_by_role("link", name="Use your own inputs in R", exact=True)
+    browser_link = page.get_by_role("link", name="Try your own numbers", exact=True)
+    browser_link.click()
+    assert urlsplit(page.url).fragment == "your-test"
+    assert page.locator("#own-test").is_visible()
+    link = page.get_by_role("link", name="use your own inputs in R", exact=True)
     assert link.is_visible(), "The example does not link to the own-input workflow"
     link.click()
     assert urlsplit(page.url).fragment == "reproduce"
@@ -68,6 +77,52 @@ def verify_own_inputs_link(page):
     for term in ("observed statistic", "positive weights", "degrees of freedom"):
         assert term in instructions
     assert page.locator("#r-call").is_visible()
+
+
+def verify_own_inputs(page):
+    cases = [
+        ("1,250", "5.1, 4.9", "2, 2"),
+        ("40", "1.25, 1.25", "1, 3"),
+        ("3.5", "5", "1"),
+        ("5000", "2", "7"),
+        ("0", "2", "2"),
+    ]
+    with TemporaryDirectory() as work:
+        source = Path(work) / "test-statistics.csv"
+        with source.open("w", encoding="utf-8", newline="") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(["test_id", "statistic", "weights", "df"])
+            for i, (q, weights, df) in enumerate(cases):
+                writer.writerow([i, q, weights.replace(",", ";"), df.replace(",", ";")])
+        batch = "inst/scripts/quad-tail-batch.R"
+        run = subprocess.run([os.environ.get("QUADTAIL_RSCRIPT", "Rscript"), "--vanilla", batch, str(source)],
+                             cwd=ROOT, capture_output=True, text=True, check=True)
+    rows = list(csv.DictReader(io.StringIO(run.stdout)))
+    assert len(rows) == len(cases), rows
+    result = page.locator("#own-result")
+    for i, ((q, weights, df), row) in enumerate(zip(cases, rows)):
+        page.get_by_label("Statistic", exact=True).fill(q)
+        page.get_by_label("Weights", exact=True).fill(weights)
+        page.get_by_label("Degrees of freedom", exact=True).fill(df)
+        page.get_by_role("button", name="Calculate", exact=True).click()
+        assert result.inner_text().startswith("Upper-tail p-value ")
+        assert row["test_id"] == str(i)
+        browser = float(result.get_attribute("data-value"))
+        lower, upper = float(row["log_lower"]), float(row["log_upper"])
+        # The CLI encloses the probability. Its raw log endpoints can differ
+        # from the browser's direct evaluation by floating-point roundoff.
+        rounding = 5e-12
+        assert upper - lower < 2e-8, row
+        assert lower - rounding <= browser <= upper + rounding, (browser, row)
+    page.get_by_label("Weights", exact=True).fill("2, 3")
+    page.get_by_label("Degrees of freedom", exact=True).fill("1, 2")
+    page.get_by_role("button", name="Calculate", exact=True).click()
+    assert "enter 2, 2 for degrees of freedom" in result.inner_text()
+    assert result.get_attribute("data-value") is None
+    page.get_by_label("Statistic", exact=True).fill("01,250")
+    page.get_by_role("button", name="Calculate", exact=True).click()
+    assert "Enter a finite nonnegative statistic" in result.inner_text()
+    print("Browser input matches the batch CLI for 5 weighted chi-square tests.")
 
 
 def verify_table_bottom_rule(page):
@@ -250,6 +305,7 @@ def inspect_demo(page, docs, assets):
         page.evaluate("window.scrollTo(0, 0)")
         page.screenshot(path=assets / "demo.png")
     verify_interactions(page, assets)
+    verify_own_inputs(page)
 
     page.set_viewport_size({"width": 390, "height": 1100})
     page.goto(url)

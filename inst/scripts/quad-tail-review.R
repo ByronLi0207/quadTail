@@ -29,7 +29,7 @@ review_flag <- function(input, column) {
     flag == "TRUE"
 }
 
-review_markdown <- function(path, data, summary, focus, inputs) {
+review_markdown <- function(path, data, summary, focus, inputs, scan_file, cutoff_source) {
     escape <- function(value) {
         value <- ifelse(is.na(value), "", as.character(value))
         value <- gsub("&", "&amp;", value, fixed = TRUE)
@@ -37,7 +37,7 @@ review_markdown <- function(path, data, summary, focus, inputs) {
         value <- gsub(">", "&gt;", value, fixed = TRUE)
         gsub("|", "&#124;", value, fixed = TRUE)
     }
-    if (!is.na(data$review_alpha[1L])) {
+    if (is.null(cutoff_source) && !is.na(data$review_alpha[1L])) {
         summary <- paste(summary, sprintf("Review alpha %.3g.", data$review_alpha[1L]))
     }
     comparable <- !is.na(data$call_changed)
@@ -46,16 +46,22 @@ review_markdown <- function(path, data, summary, focus, inputs) {
                                           sum(data$call_changed[comparable]), sum(comparable)))
     }
     context <- character()
+    if (!is.null(cutoff_source)) context <- c(paste("**Cutoff source**", cutoff_source), "")
     context_labels <- c(model = "Model", phenotype_unit = "Trait unit")
-    if (focus) {
-        context <- c(paste0("**Batch file** ", escape(basename(inputs[1L]))), "",
-                     paste0("**Tail file** ", escape(basename(inputs[2L]))), "",
-                     paste("**quadTail version**", packageVersion("quadTail")), "")
+    if (focus || !is.null(scan_file)) {
+        files <- if (is.null(scan_file)) {
+            c(paste("**Batch file**", escape(basename(inputs[1L]))), "",
+              paste("**Tail file**", escape(basename(inputs[2L]))), "")
+        } else {
+            c(paste("**Source file**", escape(basename(scan_file))), "")
+        }
+        context <- c(context, files, paste("**quadTail version**", packageVersion("quadTail")), "")
         context_labels <- c(scan_id = "Scan ID", scan_file = "Scan file", cohort = "Cohort", build = "Genome build",
                             collection_date = "Collection date", phenotype = "Trait", context_labels,
                             dosage_unit = "Dosage unit", sample_count = "Samples", rho = "Rho",
                             variant_weights = "Variant weights", old_p_method = "Old p method",
                             skat_version = "SKAT version")
+        if (!is.null(scan_file)) context_labels <- context_labels[names(context_labels) != "scan_file"]
     }
     for (column in intersect(names(context_labels), names(data))) {
         value <- unique(data[[column]])
@@ -75,9 +81,19 @@ review_markdown <- function(path, data, summary, focus, inputs) {
             return(invisible(NULL))
         }
         data <- data[keep, , drop = FALSE]
+    }
+    if (focus || !is.null(scan_file)) {
         labels[c("test_id", "gene", "mask", "p_upper")] <- c("Test ID", "Gene", "Mask", "Upper p bound")
     }
     data$review_result <- sub(" cutoff$", "", data$review_result)
+    pending <- data$review_result == "review needed"
+    reason <- rep("p-value interval spans the cutoff", nrow(data))
+    reason[!data$tolerance_met] <- "stopping target not met"
+    reason[data$precision_limited & data$tolerance_met] <- "precision limit reached"
+    reason[data$status == "split"] <- paste0("split: ", reason[data$status == "split"])
+    reason[data$status == "term_limit"] <- "term_limit: reached the series term limit"
+    reason[data$status == "numeric_limit"] <- "numeric_limit: outside the numerical range"
+    data$review_result[pending] <- paste0("review needed (", reason[pending], ")")
     log_upper <- data$log_upper
     data <- workflow_nonempty_columns(data[intersect(names(labels), names(data))])
     for (column in intersect(c("old_p_value", "p_upper"), names(data))) {
@@ -105,12 +121,19 @@ review_markdown <- function(path, data, summary, focus, inputs) {
     workflow_write_lines(path, c("# Tail review", "", summary, "", context, table, "", note))
 }
 
-review_command <- function(args) {
-    usage <- "Use --review [--markdown [--focus]] BATCH.csv TAIL.csv OUTPUT [--cutoff P]."
+review_command <- function(args, from_scan = FALSE) {
+    usage <- if (from_scan) "Use --skat-scan-review [--markdown [--focus]] SCAN.rds OUTPUT." else
+        "Use --review [--markdown [--focus]] BATCH.csv TAIL.csv OUTPUT [--cutoff P]."
     if (length(args) == 1L && args %in% c("--help", "-h")) {
-        writeLines(c(usage, "Join by test_id and rank smaller upper p-value bounds first.",
-                     "Use --cutoff P for the original scan cutoff (greater than 0 and at most 1).",
-                     "The default cutoff is 0.05 divided by the number of tests.",
+        cutoff_help <- if (from_scan) {
+            "Save the original cutoff, or alpha and planned_tests, in the scan metadata."
+        } else {
+            c("Join by test_id and rank smaller upper p-value bounds first.",
+              "Use --cutoff P to set the cutoff (greater than 0 and at most 1).",
+              "Otherwise use the saved scan cutoff when available.",
+              "For a batch without a saved cutoff, use 0.05 divided by the number of tests.")
+        }
+        writeLines(c(usage, cutoff_help,
                      "Output is CSV. Use --markdown for a short handoff table.",
                      "Add --focus to show only selected, changed, or unresolved tests in Markdown."))
         return(invisible(NULL))
@@ -126,7 +149,7 @@ review_command <- function(args) {
             markdown <- TRUE
         } else if (arg == "--focus" && !focus) {
             focus <- TRUE
-        } else if (arg == "--cutoff") {
+        } else if (arg == "--cutoff" && !from_scan) {
             if (!is.null(cutoff)) stop("Use --cutoff only once.", call. = FALSE)
             cutoff_text <- if (length(args)) trimws(args[1L]) else ""
             cutoff <- tryCatch(csv_numbers(cutoff_text, 1L, "--cutoff", allow_subnormal = TRUE),
@@ -142,10 +165,25 @@ review_command <- function(args) {
             stop(usage, call. = FALSE)
         }
     }
-    if (length(files) != 3L) stop(usage, call. = FALSE)
+    input_count <- if (from_scan) 1L else 2L
+    if (length(files) != input_count + 1L) stop(usage, call. = FALSE)
     if (focus && !markdown) stop("Use --focus with --markdown.", call. = FALSE)
     paths <- normalizePath(files, mustWork = FALSE)
-    if (paths[3L] %in% paths[1:2]) stop("Choose a separate output file.", call. = FALSE)
+    if (paths[input_count + 1L] %in% paths[seq_len(input_count)]) {
+        stop("Choose a separate output file.", call. = FALSE)
+    }
+
+    scan_file <- NULL
+    if (from_scan) {
+        scan_file <- files[1L]
+        work <- tempfile("quad-tail-scan-")
+        if (!dir.create(work)) stop("Could not create a temporary directory for the review.", call. = FALSE)
+        on.exit(unlink(work, recursive = TRUE))
+        files <- c(file.path(work, c("batch.csv", "tails.csv")), files[2L])
+        skat_scan_export_command(c(scan_file, files[1L]), announce = FALSE, require_cutoff = TRUE)
+        stream <- file(files[2L], open = "wb")
+        tryCatch(batch_csv(files[1L], NULL, FALSE, output_file = stream, warn = FALSE), finally = close(stream))
+    }
 
     batch <- workflow_read(files[1L], "test_id")
     tail_columns <- c("p_upper", "log_lower", "log_upper", "status", "tolerance_met", "precision_limited")
@@ -176,8 +214,8 @@ review_command <- function(args) {
 
     metadata <- batch$columns[setdiff(names(batch$columns), c("test_id", "weights"))]
     if ("q" %in% names(metadata)) metadata$statistic <- NULL
-    reserved <- c(tail_columns, "minus_log10_p_upper", "review_alpha", "review_cutoff", "review_result",
-                  "old_call", "call_changed")
+    reserved <- c(tail_columns, "minus_log10_p_upper", "review_alpha", "review_cutoff", "review_cutoff_source",
+                  "review_result", "old_call", "call_changed")
     conflict <- intersect(names(metadata), reserved)
     if (length(conflict)) {
         workflow_error(batch$path, batch$header_line, conflict[1L],
@@ -189,11 +227,31 @@ review_command <- function(args) {
         metadata[[column]] <- review_numbers(batch, column, missing_p, allow_subnormal = TRUE)
     }
 
+    scan_fields <- intersect(c("scan_cutoff", "scan_alpha", "scan_planned_tests"), names(metadata))
+    saved_values <- setNames(lapply(scan_fields, function(column) {
+        workflow_number(batch, column, allow_subnormal = TRUE)
+    }), scan_fields)
+    saved <- workflow_scan_threshold(saved_values, function(row, column, detail) {
+        line <- if (column %in% scan_fields) batch$lines[row] else batch$header_line
+        workflow_error(batch$path, line, column, detail)
+    })
+    for (column in scan_fields) metadata[[column]] <- rep(workflow_threshold_text(saved_values[[column]][1L]), length(ids))
     alpha <- NA_real_
+    source <- source_description <- NULL
     if (is.null(cutoff)) {
-        alpha <- 0.05
-        cutoff <- alpha / length(ids)
-        cutoff_text <- sprintf("%.8g", cutoff)
+        if (is.null(saved)) {
+            alpha <- 0.05
+            cutoff <- alpha / length(ids)
+        } else {
+            cutoff <- saved$cutoff
+            alpha <- saved$alpha
+            source <- saved$source
+            source_description <- saved$description
+        }
+        cutoff_text <- if (is.null(saved)) sprintf("%.8g", cutoff) else workflow_threshold_text(cutoff)
+    } else if (!is.null(saved)) {
+        source <- "command_line"
+        source_description <- "Command line (--cutoff)."
     }
     log_cutoff <- log(cutoff)
     eligible <- !unresolved & tolerance_met & !precision_limited
@@ -208,6 +266,7 @@ review_command <- function(args) {
                                  tolerance_met = tolerance_met[index], precision_limited = precision_limited[index],
                                  review_alpha = alpha, review_cutoff = cutoff, review_result = result[index])),
                           check.names = FALSE)
+    if (!is.null(source)) data$review_cutoff_source <- source
     data$old_call <- rep(NA_character_, nrow(data))
     data$call_changed <- rep(NA, nrow(data))
     if ("old_p_value" %in% names(data)) {
@@ -223,10 +282,12 @@ review_command <- function(args) {
                        sum(result == "at or below cutoff"), sum(result == "above cutoff"),
                        sum(result == "review needed"), cutoff_text)
     if (markdown) {
-        review_markdown(files[3L], data, summary, focus, files[1:2])
+        review_markdown(files[3L], data, summary, focus, files[1:2], scan_file, source_description)
     } else {
-        # Keep the supplied decimal digits in the CSV.
-        if (is.na(alpha)) data$review_cutoff <- gsub(",", "", cutoff_text, fixed = TRUE)
+        # Keep the supplied decimal digits or enough digits to recover a saved cutoff.
+        if (!is.null(source) || is.na(alpha)) {
+            data$review_cutoff <- gsub(",", "", cutoff_text, fixed = TRUE)
+        }
         workflow_write(files[3L], data)
     }
     cat(summary, "\nWrote ", files[3L], "\n", sep = "")
