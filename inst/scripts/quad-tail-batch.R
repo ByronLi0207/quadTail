@@ -1,7 +1,8 @@
 csv_error <- function(line, column, detail) {
     label <- if (length(column) > 1L) "columns" else "column"
     if (is.character(column)) column <- paste(sprintf("'%s'", column), collapse = ", ")
-    stop(sprintf("line %d, %s %s: %s", line, label, column, detail), call. = FALSE)
+    stop(errorCondition(sprintf("line %d, %s %s: %s", line, label, column, detail),
+                        class = "quadtail_csv_error"))
 }
 
 csv_require_columns <- function(header, required, line, fail = csv_error) {
@@ -34,6 +35,13 @@ csv_fields <- function(record, line) {
 
 csv_numbers <- function(field, line, column, positive_vector = FALSE, allow_subnormal = FALSE,
                         separator = ";", allow_zero = FALSE) {
+    decimal <- "(?:[0-9]+|[1-9][0-9]{0,2}(?:,[0-9]{3})+)(?:\\.[0-9]*)?|\\.[0-9]+"
+    pattern <- paste0("^[+-]?(?:", decimal, ")(?:[eE][+-]?[0-9]+)?$")
+    if (separator == "," && grepl(",", field, fixed = TRUE) && grepl(pattern, trimws(field), perl = TRUE)) {
+        csv_error(line, column, paste("ambiguous commas in the eigenvalue field.",
+                                     "Remove thousands separators from a single weight or use semicolons between weights."))
+    }
+
     # An appended sentinel preserves an empty item after a trailing separator.
     items <- field
     if (positive_vector) {
@@ -50,8 +58,6 @@ csv_numbers <- function(field, line, column, positive_vector = FALSE, allow_subn
             paste0("Fill each item or remove the extra ", delimiter, ".")
         fail(missing, paste("missing value.", detail))
     }
-    decimal <- "(?:[0-9]+|[1-9][0-9]{0,2}(?:,[0-9]{3})+)(?:\\.[0-9]*)?|\\.[0-9]+"
-    pattern <- paste0("^[+-]?(?:", decimal, ")(?:[eE][+-]?[0-9]+)?$")
     invalid <- !grepl(pattern, items, perl = TRUE)
     if (any(invalid)) {
         fail(invalid, "invalid number. Use a decimal point, as in 0.125, or standard thousands grouping, as in 1,234.5.")
@@ -94,22 +100,28 @@ drop_bom <- function(records) {
 read_csv_lines <- function(path) {
     withCallingHandlers(readLines(path, encoding = "UTF-8"),
         warning = function(w) {
+            detail <- conditionMessage(w)
             prefix <- sub("%s.*$", "", gettext("incomplete final line found on '%s'", domain = "R"))
-            if (startsWith(conditionMessage(w), prefix)) invokeRestart("muffleWarning")
-            stop(conditionMessage(w), call. = FALSE)
+            if (startsWith(detail, prefix)) invokeRestart("muffleWarning")
+            embedded_nul <- gettext("line %d appears to contain an embedded nul", domain = "R")
+            line <- suppressWarnings(as.integer(regmatches(detail, regexpr("[0-9]+", detail))))
+            if (length(line) && !is.na(line) && detail == sprintf(embedded_nul, line)) {
+                csv_error(line, 1L,
+                          "expected UTF-8 text without embedded NUL bytes. Re-export the file as UTF-8 CSV.")
+            }
+            stop(detail, call. = FALSE)
         }
     )
 }
 
-batch_columns <- function(header, line) {
+batch_columns <- function(header, line, required = c("test_id", "statistic", "weights")) {
     aliases <- list(test_id = c("test_id", "gene", "gene_id", "region", "region_id", "set_id"),
                     statistic = c("statistic", "q", "skat_q", "q_statistic", "test_statistic"),
                     weights = c("eigenvalues", "eigen_values", "lambda"))
-    required <- names(aliases)
     columns <- match(required, header)
-    normalized <- gsub("[[:space:]-]+", "_", header)
+    normalized <- gsub("[\\h\\v-]+", "_", header, perl = TRUE)
     for (i in which(is.na(columns))) {
-        candidates <- which(normalized %in% aliases[[i]])
+        candidates <- which(normalized %in% aliases[[required[i]]])
         if (length(candidates) > 1L) {
             csv_error(line, required[i], paste0("ambiguous aliases: ",
                       paste(header[candidates], collapse = ", "), ". Use the standard column name."))
@@ -129,7 +141,12 @@ batch_csv <- function(path, max_terms, details, output_file = stdout(), warn = T
     if (!length(lines)) csv_error(1L, 1L, "add a header with test_id, statistic and weights.")
 
     header_line <- lines[1L]
-    original <- trimws(csv_fields(records[header_line], header_line))
+    header_record <- records[header_line]
+    if (!grepl(",", header_record, fixed = TRUE) && grepl(";", header_record, fixed = TRUE)) {
+        csv_error(header_line, 1L, paste("expected a comma-separated header.",
+                                        "Export a comma-separated UTF-8 CSV and use a decimal point."))
+    }
+    original <- trimws(csv_fields(header_record, header_line), whitespace = "[\\h\\v]")
     header <- chartr("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", original)
     empty <- match("", header, nomatch = 0L)
     if (empty) {
@@ -189,7 +206,10 @@ batch_csv <- function(path, max_terms, details, output_file = stdout(), warn = T
             if (drop_small_weights > 0 && any(keep)) {
                 keep <- weights / max(weights) > drop_small_weights
             }
-            if (!any(keep)) csv_error(line, weights_column, "no positive weights remain after filtering.")
+            if (!any(keep)) {
+                csv_error(line, weights_column,
+                          "no positive weights remain after filtering. Supply at least one positive weight.")
+            }
             dropped <- sum(!keep)
             weights <- weights[keep]
             if (any(weights < .Machine$double.xmin)) {
@@ -312,9 +332,11 @@ batch_args <- function(args) {
             if (!is.null(options$drop_small_weights)) {
                 stop("Use --drop-small-weights only once.", call. = FALSE)
             }
-            detail <- "--drop-small-weights needs a relative cutoff from 0 up to but below 1."
+            detail <- paste("--drop-small-weights needs a relative cutoff from 0 up to but below 1.",
+                            "Use a decimal point, as in 0.125.")
             if (!length(args)) stop(detail, call. = FALSE)
-            rel <- csv_numbers(args[1L], 1L, arg, allow_subnormal = TRUE)
+            rel <- tryCatch(csv_numbers(args[1L], 1L, arg, allow_subnormal = TRUE),
+                            quadtail_csv_error = function(e) stop(detail, call. = FALSE))
             if (rel < 0 || rel >= 1) stop(detail, call. = FALSE)
             options$drop_small_weights <- rel
             args <- args[-1L]

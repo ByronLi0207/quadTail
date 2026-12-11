@@ -3,10 +3,10 @@ review_check <- function(input, column, invalid, detail) {
     if (row) workflow_error(input$path, input$lines[row], column, detail)
 }
 
-review_ids <- function(input) {
-    ids <- input$columns$test_id
-    review_check(input, "test_id", !nzchar(trimws(ids)), "empty test ID. Enter the original test ID.")
-    review_check(input, "test_id", duplicated(ids), "duplicate test ID. Use a unique ID for each test.")
+review_ids <- function(input, column = "test_id") {
+    ids <- input$columns[[column]]
+    review_check(input, column, !nzchar(trimws(ids)), "empty test ID. Enter the original test ID.")
+    review_check(input, column, duplicated(ids), "duplicate test ID. Use a unique ID for each test.")
     ids
 }
 
@@ -185,15 +185,21 @@ review_command <- function(args, from_scan = FALSE) {
         tryCatch(batch_csv(files[1L], NULL, FALSE, output_file = stream, warn = FALSE), finally = close(stream))
     }
 
-    batch <- workflow_read(files[1L], "test_id")
+    batch <- workflow_read(files[1L], character())
+    batch_header <- names(batch$columns)
+    id_column <- tryCatch(
+        batch_columns(batch_header, batch$header_line, "test_id")[["test_id"]],
+        error = function(e) stop(batch$path, ": ", conditionMessage(e), call. = FALSE)
+    )
+    batch_id <- batch_header[id_column]
     tail_columns <- c("p_upper", "log_lower", "log_upper", "status", "tolerance_met", "precision_limited")
     tails <- workflow_read(files[2L], c("test_id", tail_columns))
-    ids <- review_ids(batch)
+    ids <- review_ids(batch, batch_id)
     tail_ids <- review_ids(tails)
     index <- match(ids, tail_ids)
     review_check(tails, "test_id", !tail_ids %in% ids,
                  "no matching test ID in the batch CSV. Use the output from this batch.")
-    review_check(batch, "test_id", is.na(index),
+    review_check(batch, batch_id, is.na(index),
                  "no matching test ID in the quadTail CSV. Rerun the tail command on this batch.")
 
     status <- trimws(tails$columns$status)
@@ -268,12 +274,13 @@ review_command <- function(args, from_scan = FALSE) {
     result[eligible & lower > log_cutoff] <- "above cutoff"
     score <- -upper / log(10)
     score[unresolved] <- NA_real_
-    data <- as.data.frame(c(list(test_id = ids), metadata,
-                            list(p_upper = p_upper[index], minus_log10_p_upper = score[index],
-                                 log_lower = lower[index], log_upper = upper[index], status = status[index],
-                                 tolerance_met = tolerance_met[index], precision_limited = precision_limited[index],
-                                 review_alpha = alpha, review_cutoff = cutoff, review_result = result[index])),
-                          check.names = FALSE)
+    fields <- c(list(test_id = ids), metadata,
+                list(p_upper = p_upper[index], minus_log10_p_upper = score[index],
+                     log_lower = lower[index], log_upper = upper[index], status = status[index],
+                     tolerance_met = tolerance_met[index], precision_limited = precision_limited[index],
+                     review_alpha = alpha, review_cutoff = cutoff, review_result = result[index]))
+    # Assign headers after data.frame construction to keep their UTF-8 bytes.
+    data <- setNames(as.data.frame(unname(fields), check.names = FALSE), names(fields))
     if (!is.null(source)) data$review_cutoff_source <- source
     data$old_call <- rep(NA_character_, nrow(data))
     data$call_changed <- rep(NA, nrow(data))

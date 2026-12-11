@@ -308,6 +308,30 @@ check_review_cli <- function() {
     expect_bad_input(bad_output, paste0(batch, ": line 4, column 'scan_cutoff'"), "same")
     write_threshold(c("scan_alpha,scan_planned_tests", "0.05,20000", "0.05,19999.5", "0.05,20000"))
     expect_bad_input(bad_output, paste0(batch, ": line 4, column 'scan_planned_tests'"), "whole number")
+
+    alias_batch <- c("Region,Q,Lambda,df,cohort",
+                     '0008\u03b2,4,"2,2",1;1,cohort A',
+                     '0010,12,"2,2",1;1,cohort B')
+    write_utf8(bom(alias_batch), batch)
+    stopifnot(run_cli(batch) == 0L, file.copy(stdout, tails, overwrite = TRUE))
+    stopifnot("review joins tails to the original aliased batch" = run(report) == 0L)
+    reviewed <- read_report(report)
+    stopifnot(identical(reviewed$test_id, c("0010", "0008\u03b2")),
+              identical(reviewed$region, reviewed$test_id),
+              identical(reviewed$cohort, c("cohort B", "cohort A")),
+              max(abs(reviewed$p_upper - exp(c(-3, -1)))) < 1e-14)
+
+    write_utf8(c(alias_batch, alias_batch[2L]), batch)
+    expect_bad_input(bad_output, paste0(batch, ": line 4, column 'region'"), "unique ID")
+
+    write_utf8(c('"\u00a0Region\u00a0","SKAT\u00a0Q","Eigen\u202fValues",df',
+                 '0008\u03b2,4,"2,2",1'), batch)
+    stopifnot(run_cli(batch) == 0L, file.copy(stdout, tails, overwrite = TRUE))
+    stopifnot(
+        "review preserves Unicode alias headers in a non-UTF-8 locale" =
+            run(report) == 0L && !length(readLines(stderr)) &&
+            all(c("region", "skat\u00a0q", "eigen\u202fvalues") %in% names(read_report(report)))
+    )
 }
 
 check_review_cli()

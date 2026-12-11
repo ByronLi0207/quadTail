@@ -10,7 +10,10 @@ workflow_error <- function(path, line, column, detail) {
 workflow_read <- function(path, required) {
     records <- tryCatch(
         read_csv_lines(path),
-        error = function(e) stop(path, ": ", conditionMessage(e), ". Check the input file.", call. = FALSE)
+        error = function(e) {
+            advice <- if (inherits(e, "quadtail_csv_error")) "" else ". Check the input file."
+            stop(path, ": ", conditionMessage(e), advice, call. = FALSE)
+        }
     )
     records <- drop_bom(records)
     fail <- function(line, column, detail) workflow_error(path, line, column, detail)
@@ -24,7 +27,7 @@ workflow_read <- function(path, required) {
     lines <- which(nzchar(trimws(records)))
     if (!length(lines)) fail(1L, 1L, "add a CSV header and at least one data row.")
     header_line <- lines[1L]
-    original <- trimws(fields(header_line))
+    original <- trimws(fields(header_line), whitespace = "[\\h\\v]")
     header <- workflow_name(original)
     if (any(!nzchar(header))) fail(header_line, which(!nzchar(header))[1L], "give each column a name.")
     duplicate <- anyDuplicated(header)

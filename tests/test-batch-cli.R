@@ -276,6 +276,23 @@ stopifnot(
     grepl("^\"?a\"?,", with_bom$output[2L])
 )
 
+local({
+    utf16 <- tempfile(fileext = ".csv")
+    on.exit(unlink(utf16))
+    export <- 'Gene,Q,Eigenvalues\r\nregion-a,6,"2,2"\r\n'
+    writeBin(c(as.raw(c(0xff, 0xfe)), iconv(export, to = "UTF-16LE", toRaw = TRUE)[[1L]]), utf16)
+    diagnostic <- paste("line 1, column 1: expected UTF-8 text without embedded NUL bytes.",
+                        "Re-export the file as UTF-8 CSV.")
+    batch <- run_batch(args = utf16, locale = "C")
+    review <- run_batch(args = c("--review", utf16, tempfile(), tempfile()), locale = "C")
+    for (run in list(batch, review)) {
+        stopifnot("a UTF-16 spreadsheet export reports where and how to repair its encoding" =
+                      run$status == 1L && !length(run$output) && length(run$errors) == 1L &&
+                      endsWith(run$errors, diagnostic),
+                  grepl(portable_path(utf16), portable_path(run$errors), fixed = TRUE))
+    }
+})
+
 skat_csv <- paste(c(
     "Gene,Q,Eigenvalues,Variants",
     'wide,23,"2,0.001,0.0,1e-14",4',
@@ -338,3 +355,65 @@ for (args in list("--drop-small-weights", c("--drop-small-weights", "1"), "--ret
     stopifnot(run$status == 1L, !length(run$output),
               grepl(args[1L], run$errors, fixed = TRUE))
 }
+
+local({
+    header <- "Gene,Q,Lambda,df"
+    run <- run_batch(paste(header, 'scale,2500,"1,250",2', sep = "\n"))
+    stopifnot(
+        "an eigenvalue alias rejects an ambiguous grouped number" =
+            run$status == 1L && !length(run$output) &&
+            grepl("line 2, column 'lambda': ambiguous commas", run$errors, fixed = TRUE) &&
+            grepl("Remove thousands separators from a single weight or use semicolons between weights.",
+                  run$errors, fixed = TRUE)
+    )
+
+    run <- run_batch(paste(header, "scalar,2500,1250,2", 'vector,8,"2, 250",1;2', sep = "\n"))
+    stopifnot(run$status == 0L)
+    result <- read.csv(text = run$output)
+    stopifnot(result$log_upper[1L] == -1)
+})
+
+local({
+    run <- run_batch(paste(c('\ufeff"Gene";"SKAT Q";"Eigenvalues";"DF"',
+                             'set-08;8,5;"2,5;2,5";1'), collapse = "\r\n"))
+    stopifnot(
+        "a regional spreadsheet export gets delimiter and decimal guidance" =
+            run$status == 1L && !length(run$output) &&
+            grepl("line 1, column 1:", run$errors, fixed = TRUE) &&
+            grepl("Export a comma-separated UTF-8 CSV and use a decimal point.", run$errors, fixed = TRUE)
+    )
+})
+
+local({
+    run <- run_batch(paste(c('"\u00a0Region-ID\u00a0","SKAT\u00a0Q","Eigen\u202fValues",DF',
+                             'spaced,8,"2,2",1;1'), collapse = "\n"), locale = "C")
+    stopifnot(
+        "aliases accept nonbreaking spaces in a non-UTF-8 locale" =
+            run$status == 0L && read.csv(text = run$output)$log_upper == -2
+    )
+})
+
+local({
+    run <- run_batch('Gene,Q,Eigenvalues,df\n\nzeroes,6,"0,0",1;2',
+                     c("--drop-small-weights", "0"))
+    stopifnot(
+        "an all-zero spectrum says what to correct" =
+            run$status == 1L && !length(run$output) &&
+            grepl("line 3, column 'eigenvalues'", run$errors, fixed = TRUE) &&
+            grepl("Supply at least one positive weight.", run$errors, fixed = TRUE)
+    )
+})
+
+local({
+    csv <- "Gene,Q,Lambda,df\nverify,1600,1,2"
+    for (cutoff in c("0,125", "--details")) {
+        run <- run_batch(csv, c("--drop-small-weights", cutoff))
+        stopifnot(
+            "an invalid cutoff argument is diagnosed as a CLI option" =
+                run$status == 1L && !length(run$output) &&
+                grepl("--drop-small-weights needs a relative cutoff", run$errors, fixed = TRUE) &&
+                grepl("Use a decimal point", run$errors, fixed = TRUE) &&
+                !grepl("line 1", run$errors, fixed = TRUE)
+        )
+    }
+})
