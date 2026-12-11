@@ -180,6 +180,26 @@ Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package
 | 007004 | 0.014 | 0.00612878 | above | at or below |
 | 007091 | 0.005 | 0.0946636 | at or below | above |
 
+### Review equipment alarms with different cutoffs
+
+Use `--row-cutoffs` with `--batch-review` or `--review` when each test has its own saved cutoff. Fill every `scan_cutoff` cell or use `P-value Cutoff` as the fallback header. Both calls use that row's cutoff, shown in the handoff. Supply the per-test cutoffs as the only threshold source when using this flag.
+
+```sh
+cat > hydro-alarms.csv <<'CSV'
+Test ID,Test Statistic,Eigenvalues,df,Station ID,Reported p-value,P-value Cutoff
+HT-03,8,1,2,TURBINE-03,0.008,0.01
+HT-01,10,1,2,TURBINE-01,0.014,0.01
+HT-07,6,1,2,TURBINE-07,0.06,0.1
+CSV
+Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' --batch-review --row-cutoffs --markdown --focus hydro-alarms.csv hydro-handoff.md
+```
+
+| Test ID | Station ID | Old p | Upper p bound | Cutoff | Old call | New call |
+| --- | --- | --- | --- | --- | --- | --- |
+| HT-01 | TURBINE-01 | 0.014 | 0.00673795 | 0.01 | above | at or below |
+| HT-03 | TURBINE-03 | 0.008 | 0.0183156 | 0.01 | at or below | above |
+| HT-07 | TURBINE-07 | 0.06 | 0.0497871 | 0.1 | at or below | at or below |
+
 ## See what happens at the numerical limit
 
 For a result outside the numerical range, try this input.
@@ -231,6 +251,22 @@ Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package
 "test_id","p_upper","log_lower","log_upper","status","tolerance_met","precision_limited","log10_p_upper","terms"
 "wide",0.000696149189428167,-7.26994657455342,-7.26994656797342,converged,TRUE,FALSE,-3.15729767820234,47847
 "tiny",0,-1000,-1000,exact,TRUE,FALSE,-434.294481903252,1
+```
+
+Use `--batch-review --max-terms N` to increase the budget and review the new bounds from the same input in one command. The detector example's first row reaches the default limit and falls below its saved cutoff at the higher budget.
+
+```sh
+cat > detector-windows.csv <<'CSV'
+test_id,statistic,weights,df,station_id,old_p_value,scan_cutoff
+OBS-1804,6800,1;10;100,2,IR-CAMERA,2.4e-15,2e-15
+OBS-1917,4500,1;10;100,2,IR-CAMERA,2.1e-10,2e-15
+CSV
+Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' --batch-review --max-terms 10000 --markdown --focus detector-windows.csv detector-handoff.md
+```
+
+```text
+Review: 1 at or below cutoff, 1 above cutoff, 0 need review (cutoff 2e-15).
+Wrote detector-handoff.md
 ```
 
 ## Get p-values from genotypes
@@ -286,9 +322,33 @@ Wrote skat-review.csv
 
 The first review row has ID `SYN01:LDL_C_mg_dL:GENE001:pLoF_missense`, old p-value `0.00360934693594538`, upper endpoint `0.00360934693594546` and status `exact`. The last digits can vary by platform. This 12-sample example illustrates agreement between numerical evaluations of the mixture tail. Here `exact` describes the single-weight chi-square tail calculation.
 
+Each export input can be a UTF-8 CSV or a tab-separated file with a `.tsv` suffix. This example rechecks two candidate genes for milk yield in a synthetic cohort of 12 animals.
+
+```sh
+printf '%b\n' 'sample_id\tmilk_kg_day\tparity\therd' \
+  '0001\t32.0\t1\tHill' '0002\t35.0\t1\tHill' '0003\t33.0\t1\tHill' '0004\t35.5\t1\tHill' \
+  '0005\t37.4\t2\tHill' '0006\t41.0\t2\tHill' '0007\t28.7\t1\tValley' '0008\t31.5\t1\tValley' \
+  '0009\t33.2\t2\tValley' '0010\t36.1\t2\tValley' '0011\t34.0\t2\tValley' '0012\t35.8\t2\tValley' > milk-yield.tsv
+printf '%b\n' 'sample_id\tSNP-A\tSNP-B' \
+  '0012\t1\t0' '0011\t0\t1' '0010\t1\t1' '0009\t0\t0' '0008\t1\t0' '0007\t0\t1' \
+  '0006\t1\t1' '0005\t0\t0' '0004\t1\t0' '0003\t0\t1' '0002\t1\t1' '0001\t0\t0' > milk-dosages.tsv
+printf '%b\n' 'variant_id\tgene\tmask\tbuild\tcohort' \
+  'SNP-A\tBTG001\tcandidate\tARS-UCD1.2\tMilkPilot' \
+  'SNP-B\tBTG002\tcandidate\tARS-UCD1.2\tMilkPilot' > milk-variants.tsv
+Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' --skat-export milk-yield.tsv milk-dosages.tsv milk-variants.tsv milk-scores.csv --trait milk_kg_day --unit kg/day --covariates parity,herd --factors herd
+Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' --batch-review milk-scores.csv milk-review.csv
+```
+
+```text
+Exported 2 test(s) from 12 samples. Q check passed. Max absolute difference: 1.08e-19.
+Wrote milk-scores.csv
+Review: 1 at or below cutoff, 1 above cutoff, 0 need review (cutoff 0.025).
+Wrote milk-review.csv
+```
+
 - The phenotype file has `sample_id`, the trait and any covariates. The wide dosage file has `sample_id` and one column per variant. Rows are matched by exact sample ID. Use the same samples in both files and fill all modeled values and used dosages. Dosages can be fractional, from 0 to 2, with per-variant mean at most 1. List categorical covariates with `--factors`. The model includes an intercept.
 - The variant file has `variant_id`, `gene`, `mask`, `build` and `cohort`. Use one build and cohort per export. A variant can belong to more than one mask. The export reports both input and tested variant counts. A mask needs at least one varying variant with a positive null weight.
-- Use UTF-8 CSV. Header case and surrounding spaces are ignored. Blank lines are allowed. Use a decimal point and quote thousands groups such as `"1,250"`. An optional phenotype column `collection_date` accepts `YYYY-MM-DD`, `YYYY/MM/DD` and `M/D/YYYY` (month first). The export records the date range in ISO format.
+- Header case and surrounding spaces are ignored. Blank lines are allowed. Use a decimal point and quote thousands groups such as `"1,250"` in CSV. An optional phenotype column `collection_date` accepts `YYYY-MM-DD`, `YYYY/MM/DD` and `M/D/YYYY` (month first). The export records the date range in ISO format.
 
 The export uses SKAT's weighted linear model for a continuous trait, with `rho = 0` and the default Beta(1, 25) variant weights. Before writing the CSV, it checks the test statistic Q against SKAT. It saves both Q values, SKAT's p-value and the method SKAT used.
 

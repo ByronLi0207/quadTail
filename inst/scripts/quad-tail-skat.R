@@ -63,7 +63,7 @@ skat_dates <- function(input) {
 
 skat_export_command <- function(args) {
     if (identical(args, "--help") || identical(args, "-h")) {
-        cat(skat_usage, "\n", sep = "")
+        writeLines(c(skat_usage, "Each input can also be a tab-separated .tsv file. Output is CSV."))
         return(invisible(NULL))
     }
     options <- skat_options(args)
@@ -75,9 +75,10 @@ skat_export_command <- function(args) {
         stop(output, ": choose an output path different from the input files.", call. = FALSE)
     }
     model_columns <- c(options$trait, options$covariates)
-    pheno <- workflow_read(args[1L], c("sample_id", model_columns))
-    dosage <- workflow_read(args[2L], "sample_id")
-    variants <- workflow_read(args[3L], c("variant_id", "gene", "mask", "build", "cohort"))
+    pheno <- workflow_read(args[1L], c("sample_id", model_columns), batch_delimiter(args[1L]))
+    dosage <- workflow_read(args[2L], "sample_id", batch_delimiter(args[2L]))
+    variants <- workflow_read(args[3L], c("variant_id", "gene", "mask", "build", "cohort"),
+                              batch_delimiter(args[3L]))
 
     sample_id <- skat_cells(pheno, "sample_id", unique = TRUE)
     dosage_id <- skat_cells(dosage, "sample_id", unique = TRUE)

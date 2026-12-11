@@ -355,6 +355,65 @@ check_review_cli <- function() {
                   identical(bench$old_p_value, c(0.002, 0.02, 0.23)) &&
                   identical(bench$call_changed, rep(FALSE, 3L)))
 
+    hydro_batch <- c("Test ID,Test Statistic,Eigenvalues,df,Station ID,Reported p-value,P-value Cutoff",
+                     "HT-03,8,1,2,TURBINE-03,0.008,0.01",
+                     "HT-01,10,1,2,TURBINE-01,0.014,0.01",
+                     "HT-07,6,1,2,TURBINE-07,0.06,0.1")
+    write_utf8(hydro_batch, batch)
+    stopifnot("a weekly review can use each turbine's saved cutoff" =
+                  run_cli(c("--batch-review", "--row-cutoffs", batch, report)) == 0L)
+    hydro <- read_report(report)
+    stopifnot(identical(hydro$test_id, c("HT-01", "HT-03", "HT-07")),
+              identical(hydro$review_cutoff, c(0.01, 0.01, 0.1)),
+              all(hydro$review_cutoff_source == "row_scan_cutoff"),
+              max(abs(hydro$p_upper - exp(c(-5, -4, -3)))) < 1e-14,
+              identical(hydro$review_result, c("at or below cutoff", "above cutoff", "at or below cutoff")),
+              identical(hydro$old_call, c("above", "at or below", "at or below")),
+              identical(hydro$call_changed, c(TRUE, TRUE, FALSE)),
+              run_cli(c("--batch-review", "--row-cutoffs", "--markdown", "--focus",
+                        batch, markdown)) == 0L)
+    handoff <- readLines(markdown)
+    stopifnot(any(grepl("row-specific cutoffs", handoff, fixed = TRUE)),
+              "| HT-07 | TURBINE-07 | 0.06 | 0.0497871 | 0.1 | at or below | at or below |" %in% handoff)
+    stopifnot(run_cli(batch) == 0L)
+    hydro_tails <- readLines(stdout)
+    write_utf8(c(hydro_tails[1L], rev(hydro_tails[-1L])), tails)
+    stopifnot(run(report, "--row-cutoffs") == 0L,
+              "cutoffs follow IDs even when tail rows are shuffled" = identical(hydro, read_report(report)))
+
+    hydro_edge <- file.path(work, "hydro-edge.TSV")
+    writeBin(charToRaw(enc2utf8(paste0(
+        "\ufefftest_id\tstatistic\tweights\tdf\tstation_id\told_p_value\tscan_cutoff\tP-value Cutoff\tP value cutoff\r\n",
+        "00caf\u00e9\t1\t1\t2\tEst | Nord\t\t0.70123456789012345\t0,01\t"
+    ))), hydro_edge)
+    row_args <- c("--batch-review", "--row-cutoffs")
+    stopifnot(run_cli(c(row_args, hydro_edge, report)) == 0L,
+              run_cli(c(row_args, "--markdown", hydro_edge, markdown)) == 0L)
+    single_cutoff <- read_report(report)
+    cutoff_value <- as.numeric("0.70123456789012345")
+    stopifnot("the exact cutoff wins on a single BOM and CRLF row with conflicting aliases" =
+                  identical(single_cutoff$test_id, "00caf\u00e9") &&
+                  !("old_call" %in% names(single_cutoff)) &&
+                  identical(single_cutoff$review_cutoff, cutoff_value) &&
+                  abs(single_cutoff$p_upper - exp(-0.5)) < 1e-14 &&
+                  single_cutoff$review_result == "at or below cutoff",
+              any(grepl("Est &#124; Nord", readLines(markdown), fixed = TRUE)))
+    previous_hydro <- read_bytes(report)
+    check_bad_row_cutoff <- function(header, field, detail, flags = character()) {
+        write_utf8(c(paste0("test_id,statistic,weights,", header), paste0("HT-01,10,1,", field)), batch)
+        stopifnot(run_cli(c(row_args, flags, batch, report)) == 1L,
+                  any(grepl(detail, readLines(stderr), fixed = TRUE)),
+                  identical(previous_hydro, read_bytes(report)))
+    }
+    check_bad_row_cutoff("P-value Cutoff,P value cutoff", "0.01,0.02", "ambiguous aliases")
+    check_bad_row_cutoff("P-value Cutoff", '"0,01"', "line 2, column 'p-value cutoff': invalid number")
+    check_bad_row_cutoff("scan_cutoff", "", "line 2, column 'scan_cutoff': missing value")
+    check_bad_row_cutoff("scan_cutoff", "1.01", "line 2, column 'scan_cutoff': enter a probability")
+    check_bad_row_cutoff("station_id", "TURBINE-01", "--row-cutoffs requires scan_cutoff")
+    check_bad_row_cutoff("scan_cutoff,scan_alpha,scan_planned_tests", "0.01,0.05,5",
+                         "line 1, column 'scan_alpha': --row-cutoffs cannot be combined")
+    check_bad_row_cutoff("scan_cutoff", "0.01", "Use either --row-cutoffs or --cutoff.", c("--cutoff", "0.02"))
+
     alias_batch <- c("Region,Q,Lambda,df,cohort",
                      '0008\u03b2,4,"2,2",1;1,cohort A',
                      '0010,12,"2,2",1;1,cohort B')
@@ -471,6 +530,51 @@ check_review_cli <- function() {
                   all(c("**Batch file** tails.csv", "**Collection date** 2026-12-11") %in% table) &&
                   length(rows) == 2L && startsWith(rows[1L], "| 007004 |") &&
                   startsWith(rows[2L], "| 007091 |") && !any(startsWith(table, "**Tail file**")))
+
+    write_utf8(c("test_id,statistic,weights,df,station_id,old_p_value,scan_cutoff",
+                 "OBS-1804,6800,1;10;100,2,IR-CAMERA,2.4e-15,2e-15",
+                 "OBS-1917,4500,1;10;100,2,IR-CAMERA,2.1e-10,2e-15"), batch)
+    stopifnot(run_batch_review(report, input = batch) == 0L,
+              read_report(report)$review_result[1L] == "review needed",
+              "the single-input review can raise the detector tail term budget" =
+                  run_batch_review(report, c("--max-terms", "10000"), batch) == 0L)
+    detector <- read_report(report)
+    stopifnot(identical(detector$test_id, c("OBS-1804", "OBS-1917")),
+              all(detector$status == "converged"),
+              identical(detector$review_result, c("at or below cutoff", "above cutoff")),
+              identical(detector$call_changed, c(TRUE, FALSE)),
+              abs(detector$p_upper[1L] / 1.923578486579139e-15 - 1) < 1e-8,
+              run_cli(c("--max-terms", "10000", batch)) == 0L,
+              file.copy(stdout, tails, overwrite = TRUE),
+              run(bad_output) == 0L,
+              "the raised-budget report matches review of separately calculated tails" =
+                  identical(read_bytes(report), read_bytes(bad_output)))
+
+    budget_edge <- file.path(work, "budget-edge.tsv")
+    writeBin(charToRaw(enc2utf8(paste0(
+        "\ufefftest_id\tstatistic\tweights\tdf\tscan_cutoff\r\n",
+        "IR-\u00e9\t6800\t1;10;100\t2\t2e-15\r\n"
+    ))), budget_edge)
+    stopifnot(run_batch_review(report, c("--max-terms", "1"), budget_edge) == 0L)
+    limited <- read_report(report)
+    stopifnot("a one-term budget leaves a single UTF-8 TSV row unresolved" =
+                  identical(limited$test_id, "IR-\u00e9") && limited$status == "term_limit" &&
+                  limited$review_result == "review needed" && !limited$tolerance_met,
+              any(grepl("term_limit at line 2", readLines(stderr), fixed = TRUE)))
+    previous_budget <- read_bytes(report)
+    check_bad_budget <- function(flags, detail) {
+        stopifnot(run_batch_review(report, flags, budget_edge) == 1L,
+                  any(grepl(detail, readLines(stderr), fixed = TRUE)),
+                  identical(previous_budget, read_bytes(report)))
+    }
+    bad_budget <- "--max-terms needs an integer from 1 through 2147483646."
+    for (value in c("0", "10,000", "5.5", "2147483647", strrep("9", 400L))) {
+        check_bad_budget(c("--max-terms", value), bad_budget)
+    }
+    check_bad_budget(c("--max-terms", "10000", "--max-terms", "1"), "Use --max-terms only once.")
+    stopifnot("the join-only review rejects a calculation budget" =
+                  run(report, c("--max-terms", "10000")) == 1L &&
+                  identical(previous_budget, read_bytes(report)))
 
     weekly_tsv <- file.path(work, "weekly export.tsv")
     writeBin(charToRaw(enc2utf8(paste0(

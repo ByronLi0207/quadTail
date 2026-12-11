@@ -15,13 +15,14 @@ writeLines(c("Variant_ID, gene , MASK , build ,cohort",
 writeLines(c("\ufeff sample_ID , VAR-01 , Constant ",
              sprintf("%04d,%d,0", 8:1, rep(c(1, 0), 4))), dosages, useBytes = TRUE)
 portable_path <- function(x) gsub("\\", "/", x, fixed = TRUE)
-run <- function(args) {
+run <- function(args, extra_env = character()) {
     output <- tempfile()
     errors <- tempfile()
     on.exit(unlink(c(output, errors)))
     status <- system2(file.path(R.home("bin"), "Rscript"), c("--vanilla", shQuote(script),
                       shQuote(args)), stdout = output, stderr = errors,
-                      env = paste0("R_LIBS=", shQuote(paste(.libPaths(), collapse = .Platform$path.sep))))
+                      env = c(paste0("R_LIBS=", shQuote(paste(.libPaths(), collapse = .Platform$path.sep))),
+                              extra_env))
     list(status = status, output = readLines(output), errors = readLines(errors))
 }
 
@@ -64,6 +65,52 @@ if (nzchar(system.file(package = "SKAT"))) {
     p <- read.csv(text = tail$output)
     stopifnot("export feeds the existing batch" = tail$status == 0L,
               p$test_id == x$test_id, abs(p$p_upper - expected_p) < 1e-10)
+
+    tsv_args <- args
+    for (i in 2:4) {
+        tsv_args[i] <- sub("\\.csv$", ".tsv", args[i])
+        table <- read.csv(args[i], colClasses = "character", check.names = FALSE,
+                          fileEncoding = "UTF-8-BOM")
+        write.table(table, tsv_args[i], sep = "\t", row.names = FALSE)
+    }
+    tsv_args[5L] <- file.path(folder, "tsv-export.csv")
+    tsv_export <- run(tsv_args)
+    stopifnot("the original TSV inputs export without a conversion" = tsv_export$status == 0L,
+              identical(readLines(tsv_args[5L]), readLines(export)))
+
+    mixed <- args
+    mixed[3:5] <- file.path(folder, c("mixed-dosages.tsv", "mixed-variants.TSV", "mixed-export.csv"))
+    mixed_dosage <- c("sample_id\tSample ID\tVar-01",
+                      sprintf("%04d\twrong-%d\t%d", 8:1, 1:8, rep(c(1, 0), 4)))
+    writeLines(mixed_dosage, mixed[3L])
+    mixed_variant <- paste0("\ufeffvariant_id\tgene\tmask\tbuild\tcohort\r\n",
+                            'Var-01\t0007\trare\tGRCh38\t"Cr\u00e8me | ""East"""')
+    writeBin(charToRaw(enc2utf8(mixed_variant)), mixed[4L])
+    mixed_result <- run(mixed, "LC_ALL=C")
+    stopifnot("CSV and TSV inputs can be mixed, with a one-row BOM and CRLF variant export" =
+                  mixed_result$status == 0L)
+    mixed_output <- read.csv(mixed[5L], colClasses = c(gene = "character", weights = "character"),
+                             check.names = FALSE, fileEncoding = "UTF-8-BOM")
+    stopifnot(identical(mixed_output$gene, "0007"),
+              identical(mixed_output$cohort, 'Cr\u00e8me | "East"'),
+              identical(mixed_output$test_id, 'Cr\u00e8me | "East":LDL_C_mg_dL:0007:rare'),
+              mixed_output$sample_count == 8, mixed_output$variant_count == 1,
+              abs(mixed_output$Q / expected_q - 1) < 1e-10,
+              abs(mixed_output$old_p_value - expected_p) < 1e-8)
+
+    original_export <- readBin(mixed[5L], "raw", n = file.size(mixed[5L]))
+    for (bad in c("", "0,5")) {
+        invalid <- mixed_dosage
+        invalid[2L] <- sub("1$", bad, invalid[2L])
+        writeLines(invalid, mixed[3L])
+        result <- run(mixed, "LC_ALL=C")
+        advice <- if (nzchar(bad)) "invalid number" else "missing value"
+        stopifnot("bad dosage in TSV fails at the original cell and preserves the report" =
+                      result$status == 1L && !length(result$output),
+                  any(grepl("mixed-dosages.tsv: line 2, column 'var-01'", result$errors, fixed = TRUE)),
+                  any(grepl(advice, result$errors, fixed = TRUE)),
+                  identical(readBin(mixed[5L], "raw", n = file.size(mixed[5L])), original_export))
+    }
 
     variant_rows <- readLines(variants)
     writeLines(c(variant_rows, "Var-01,0007,pLoF,GRCh38,SYN01"), variants)

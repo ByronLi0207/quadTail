@@ -340,6 +340,14 @@ batch_usage <- paste(
     "[--drop-small-weights REL] [--details] INPUT.csv (or INPUT.tsv)"
 )
 
+batch_term_budget <- function(args, flag) {
+    n <- if (length(args) && grepl("^[0-9]+$", args[1L])) as.numeric(args[1L]) else 0
+    if (n < 1 || n >= .Machine$integer.max) {
+        stop(flag, " needs an integer from 1 through 2147483646.", call. = FALSE)
+    }
+    as.integer(n)
+}
+
 batch_args <- function(args) {
     options <- list(path = NULL, max_terms = NULL, details = FALSE,
                     drop_small_weights = NULL, retry_split = NULL)
@@ -349,11 +357,7 @@ batch_args <- function(args) {
         if (arg %in% c("--max-terms", "--retry-split")) {
             key <- if (arg == "--max-terms") "max_terms" else "retry_split"
             if (!is.null(options[[key]])) stop("Use ", arg, " only once.", call. = FALSE)
-            n <- if (length(args) && grepl("^[0-9]+$", args[1L])) as.numeric(args[1L]) else 0
-            if (n < 1 || n >= .Machine$integer.max) {
-                stop(arg, " needs an integer from 1 through 2147483646.", call. = FALSE)
-            }
-            options[[key]] <- as.integer(n)
+            options[[key]] <- batch_term_budget(args, arg)
             args <- args[-1L]
         } else if (arg == "--drop-small-weights") {
             if (!is.null(options$drop_small_weights)) {
