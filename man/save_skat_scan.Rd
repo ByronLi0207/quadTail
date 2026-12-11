@@ -15,7 +15,8 @@ save_dosage_scan(results, selected, null, dosage, sets, metadata, output)
 \arguments{
   \item{ssd_file, info_file}{Paths to the original SSD and SSD info files.}
   \item{results}{The original results table with \code{SetID} and
-  \code{P.value}. Include \code{Q} at full precision when available.
+  \code{P.value}. Include \code{Q} at full precision when available, or omit the
+  column to skip the statistic comparison.
   \code{N.Marker.All} and \code{N.Marker.Test} are kept when supplied.
   \code{save_ssd_scan()} requires the tested count for each selected set.}
   \item{selected}{A data frame with one row per selected test and text columns
@@ -42,8 +43,10 @@ zero. The SSD path uses complete minor allele calls, all variants in each
 selected set, and default Beta(1, 25) weights. Use the prepared dosage path
 for imputed data, variants retained after filtering, or saved custom weights.
 \code{save_dosage_scan()} removes and reports membership rows for variants
-with constant dosage across all supplied samples. Each selected test needs at
-least one remaining variant, and the remaining count must match
+with constant dosage across all supplied samples or zero dosage in every
+sample included by the null model. This follows the standard SKAT dosage check
+with default frequency estimation. Each selected test needs at least one
+remaining variant, and the remaining count must match
 \code{N.Marker.Test} when supplied. The function checks the reconstructed
 statistic against \code{Q} before writing when full-precision \code{Q} is supplied.
 This checks the aggregate score. Keep the original weights for the null distribution.

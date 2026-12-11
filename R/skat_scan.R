@@ -236,11 +236,13 @@ save_dosage_scan <- function(results, selected, null, dosage, sets, metadata, ou
     if (nrow(invalid)) {
         fail(invalid[1L, 1L], variants[used[invalid[1L, 2L]]], "supply the original prepared dosage from 0 to 2.")
     }
+    included <- scan_archive_null_rows(null, dosage, output)
     varies <- scan_dosage_varies(values)
     means <- colMeans(values)
     major <- which(varies & means > 1)
     if (length(major)) fail(1L, variants[used[major[1L]]], "use the minor allele coding from the original scan.")
-    keep <- varies[match(columns, used)]
+    tested <- varies & colMeans(values[included, , drop = FALSE]) > 0
+    keep <- tested[match(columns, used)]
     dropped <- sum(!keep)
     rows <- rows[keep]
     keys <- keys[keep]
@@ -248,12 +250,13 @@ save_dosage_scan <- function(results, selected, null, dosage, sets, metadata, ou
     empty <- which(retained == 0L)
     if (length(empty)) {
         selected_fail(empty[1L], "SetID",
-                      "all supplied variants have constant dosage. Select a test with variable dosage.")
+                      paste("all supplied variants have constant dosage across all samples or zero dosage in the",
+                            "analyzed samples. Select a test with a variant retained in the original scan."))
     }
     bad <- which(archive$N.Marker.Test != retained)
     if (length(bad)) {
         result_fail(selection$result_rows[bad[1L]], "N.Marker.Test",
-                    paste("the variant count after removing constant dosages differs from the original tested count.",
+                    paste("the retained variant count differs from the original tested count.",
                           "Supply the variants retained in the original test."))
     }
     sets <- sets[rows, , drop = FALSE]
@@ -264,7 +267,6 @@ save_dosage_scan <- function(results, selected, null, dosage, sets, metadata, ou
         )
     }
     sets$variant_id <- membership[keep]
-    included <- scan_archive_null_rows(null, dosage, output)
     if (!is.null(archive$Q)) {
         multiplier <- sets[["dosage_weight"]]
         columns <- columns[keep]
@@ -280,14 +282,15 @@ save_dosage_scan <- function(results, selected, null, dosage, sets, metadata, ou
                 result_fail(selection$result_rows[i], "Q",
                             paste0("Q does not match the reconstructed statistic for test '", archive$test_id[i],
                                    "'. Supply full-precision Q and check the original null model, dosages, ",
-                                   "retained variants and dosage_weight multipliers."))
+                                   "retained variants and dosage_weight multipliers. ",
+                                   "If full-precision Q is unavailable, drop the Q column."))
             }
         }
     }
     scan_archive_write(null, dosage, sets, archive, metadata, output)
     if (dropped) {
         message(output, ": Removed ", dropped, if (dropped == 1L) " row" else " rows",
-                " from sets for variants with constant dosage.")
+                " from sets for variants with constant dosage across all samples or zero dosage in the analyzed samples.")
     }
     invisible(output)
 }

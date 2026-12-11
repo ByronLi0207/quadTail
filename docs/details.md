@@ -343,7 +343,7 @@ SKAT::Close_SSD()
 
 The SSD path uses complete minor allele calls, default Beta(1, 25) weights and all variants in each chosen set. For imputed doses, variant filtering or custom weights, use the exact matrix and retained variants from the original scan. Give the matrix its original sample and variant names. In the `sets` table, use `test_id` (or `SetID`) and `variant_id`. Include `dosage_weight` with the original per-variant dosage multipliers when they differ from the default.
 
-`save_dosage_scan()` removes rows from `sets` for variants with constant dosage across all supplied samples and reports how many rows it removed. Each selected test needs at least one remaining variant. If you supply `N.Marker.Test`, the remaining count must match it. If you supply full-precision `Q`, the function checks the reconstructed statistic before writing the archive. Agreement checks the aggregate score, so keep the original per-variant weights for the null distribution used during review.
+`save_dosage_scan()` follows the standard SKAT dosage check with default frequency estimation. It drops and reports rows for variants with constant dosage across all supplied samples or zero dosage in every sample included by the null model. Each selected test needs at least one remaining variant. If you supply `N.Marker.Test`, the remaining count must match it. Supply full-precision `Q` to check the reconstructed statistic before writing, or omit the column to skip that comparison. Agreement checks the aggregate score, so keep the original per-variant weights for the null distribution used during review.
 
 ```r
 quadTail::save_dosage_scan(scan_results, selected, null_model, dosage, sets, metadata, "weekly-scan.rds")
