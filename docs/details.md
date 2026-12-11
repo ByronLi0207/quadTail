@@ -188,17 +188,21 @@ Review: 1 at or below cutoff, 1 above cutoff, 0 need review (cutoff 0.025).
 Wrote skat-review.csv
 ```
 
-The first review row has ID `SYN01:LDL_C_mg_dL:GENE001:pLoF_missense`, old p-value `0.00360934693594538`, upper endpoint `0.00360934693594546` and status `exact`. The last digits can vary by platform.
+The first review row has ID `SYN01:LDL_C_mg_dL:GENE001:pLoF_missense`, old p-value `0.00360934693594538`, upper endpoint `0.00360934693594546` and status `exact`. The last digits can vary by platform. This 12-sample example illustrates agreement between numerical evaluations of the mixture tail. Here `exact` describes the single-weight chi-square tail calculation.
 
 - The phenotype file has `sample_id`, the trait and any covariates. The wide dosage file has `sample_id` and one column per variant. Rows are matched by exact sample ID. Use the same samples in both files and fill all modeled values and used dosages. Dosages can be fractional, from 0 to 2, with per-variant mean at most 1. List categorical covariates with `--factors`. The model includes an intercept.
 - The variant file has `variant_id`, `gene`, `mask`, `build` and `cohort`. Use one build and cohort per export. A variant can belong to more than one mask. The export reports both input and tested variant counts. A mask needs at least one varying variant with a positive null weight.
 - Use UTF-8 CSV. Header case and surrounding spaces are ignored. Blank lines are allowed. Use a decimal point and quote thousands groups such as `"1,250"`. An optional phenotype column `collection_date` accepts `YYYY-MM-DD`, `YYYY/MM/DD` and `M/D/YYYY` (month first). The export records the date range in ISO format.
 
-The export uses SKAT's weighted linear model for a continuous trait, with `rho = 0` and the default Beta(1, 25) variant weights. Before writing the CSV, it checks the test statistic Q against SKAT. It saves both Q values, SKAT's p-value and the method SKAT used. The tail calculation treats the estimated residual variance as known, as SKAT does.
+The export uses SKAT's weighted linear model for a continuous trait, with `rho = 0` and the default Beta(1, 25) variant weights. Before writing the CSV, it checks the test statistic Q against SKAT. It saves both Q values, SKAT's p-value and the method SKAT used.
+
+The tail bounds apply to the supplied weighted chi-square mixture in exact arithmetic. The export estimates residual variance from the same residuals used in Q, so Q is a ratio of quadratic forms. Treating that variance estimate as fixed gives a plug-in approximation to the finite-sample null distribution. The resulting p-values can be conservative in the extreme upper tail, especially with few residual degrees of freedom. A tight numerical interval can still leave substantial error from the null approximation. For association inference, use a p-value calibrated for the fitted test's null. [Finite-sample calibration for continuous traits](https://pubmed.ncbi.nlm.nih.gov/29025915/)
 
 The review joins by exact `test_id` and ranks smaller upper bounds first using `minus_log10_p_upper`. The CSV keeps the nonempty batch metadata and the log bounds. Both export and review CSVs omit empty columns. In Excel, import any all-digit ID column as text to keep leading zeros.
 
 The review uses the saved scan cutoff when the batch carries one. A batch without saved cutoff metadata defaults to 0.05 divided by the number of tests in the input CSV. Use `--cutoff` to set a cutoff explicitly. Rows with unresolved or limited precision, missed tolerance, or an interval that crosses the review cutoff are marked `review needed`. Markdown adds the reason to that call, such as `term_limit` when the series reached its term limit or `split` when split bounds missed the stopping target.
+
+When the largest retained SKAT weight is much larger than the smallest, many rows in a scan can reach `term_limit` at the default 5,000-term budget. To retry those rows, rerun the batch calculation on the exported CSV with a larger `--max-terms`, then review the new tail file. For a saved scan, use the separate export, batch and review steps to set this option. Raising the budget can improve numerical precision for the mixture tail.
 
 ### Read the handoff table
 
@@ -255,9 +259,11 @@ Review: 1 at or below cutoff, 2 above cutoff, 0 need review (cutoff 2.5e-6). 1 o
 
 Upper p is the upper bound of the p-value interval. Calls use unrounded values.
 
+The change for `GENE102` is a numerical cutoff comparison using synthetic inputs. The illustrative old p-value falls below the cutoff, and the recomputed mixture interval falls above it.
+
 ## Export a saved SKAT scan
 
-Use this if you already ran weighted linear SKAT in R on a continuous trait with `rho = 0`. Save the fitted null model, original dosage matrix, variant sets, archived results and scan metadata in one local RDS file. The export keeps your test IDs and p-values. It recomputes Q and its null weights from the saved model and dosages. It uses base R and reads no remote files.
+Use this if you already ran weighted linear SKAT in R on a continuous trait with `rho = 0`. Save the fitted null model, original dosage matrix, variant sets, archived results and scan metadata in one local RDS file. The export keeps your test IDs and p-values. It recomputes Q and the retained mixture weights from the saved model and dosages. The review uses the same [plug-in mixture for the SKAT null](#export-and-review-continuous-skat-tests). The export uses base R and reads no remote files.
 
 ```r
 saveRDS(list(null = null, dosage = dosage, sets = sets, archive = archive,
