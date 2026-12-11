@@ -249,7 +249,7 @@ stopifnot(run$status == 0L, length(run$errors) == 1L,
           grepl("--max-terms", run$errors, fixed = TRUE))
 default <- read.csv(text = run$output)
 stopifnot(identical(names(default), c("test_id", "p_upper", "log_lower", "log_upper",
-                                     "status", "tolerance_met", "precision_limited")),
+                                     "status", "tolerance_met", "precision_limited", "log10_p_upper")),
           default$test_id == "wide", default$status == "term_limit",
           default$log_upper - default$log_lower > log(400))
 
@@ -275,3 +275,66 @@ stopifnot(
     length(with_bom$errors) == 0L,
     grepl("^\"?a\"?,", with_bom$output[2L])
 )
+
+skat_csv <- paste(c(
+    "Gene,Q,Eigenvalues,Variants",
+    'wide,23,"2,0.001,0.0,1e-14",4',
+    'tiny,4000,"2,2,0.0",3',
+    'support,0,"2,0.001,0.0,1e-14",4'
+), collapse = "\n")
+filter_args <- c("--drop-small-weights", "1e-10", "--details")
+run <- run_batch(skat_csv, filter_args)
+stopifnot(
+    "the SKAT export runs directly and identifies the source columns" =
+        run$status == 0L &&
+        any(grepl("test_id='Gene', statistic='Q', weights='Eigenvalues'", run$errors, fixed = TRUE)),
+    any(grepl("Dropped 5 weights", run$errors, fixed = TRUE)),
+    any(grepl("split at line 2", run$errors, fixed = TRUE))
+)
+before_retry <- read.csv(text = run$output)
+run <- run_batch(skat_csv, c(filter_args, "--retry-split", "50000"))
+stopifnot(run$status == 0L, !any(grepl("missed the truncation target", run$errors, fixed = TRUE)))
+after_retry <- read.csv(text = run$output)
+stopifnot(
+    identical(after_retry$test_id, c("wide", "tiny", "support")),
+    "a higher budget resolves the split without changing other rows" =
+        identical(after_retry[2:3, ], before_retry[2:3, ]) &&
+        before_retry$status[1L] == "split" && after_retry$status[1L] == "converged" &&
+        after_retry$tolerance_met[1L] && after_retry$terms[1L] > 5000L &&
+        after_retry$terms[1L] <= 50000L,
+    after_retry$log_upper[1L] - after_retry$log_lower[1L] < 1e-8
+)
+limited_retry <- run_batch(skat_csv, c(filter_args, "--retry-split", "5100"))
+stopifnot(limited_retry$status == 0L,
+          any(grepl("split at line 2", limited_retry$errors, fixed = TRUE)),
+          !read.csv(text = limited_retry$output)$tolerance_met[1L])
+
+precedence <- run_batch(paste(c(
+    "Gene,test_id,Q,statistic,Eigenvalues,weights,df",
+    'wrong,right,invalid,2400,invalid,"1,200",2'
+), collapse = "\n"))
+stopifnot(precedence$status == 0L, !length(precedence$errors))
+out <- read.csv(text = precedence$output)
+stopifnot(out$test_id == "right", out$log_upper == -1)
+
+aligned <- run_batch(paste(c("Gene ID,Test Statistic,Lambda,DF",
+                           'aligned,4,"2,0.25,0",2;4;8'), collapse = "\n"),
+                     c("--drop-small-weights", "0.125"))
+stopifnot(aligned$status == 0L, read.csv(text = aligned$output)$log_upper == -1)
+expect_error(c("Gene,Gene ID,Q,Eigenvalues", "a,b,4,2"), "line 1, column 'test_id'", "ambiguous")
+expect_error(c("Gene,Q,Eigenvalues", 'a,4,"2,0"'), "line 2, column 'eigenvalues'", "positive")
+expect_error(c("Gene,Q,Eigenvalues", 'a,4,"2,"'), "line 2, column 'eigenvalues'", "comma")
+
+for (weights in c("0", "-1;2")) {
+    run <- run_batch(paste(header, paste0("a,4,", weights), sep = "\n"),
+                     c("--drop-small-weights", "0"))
+    stopifnot(run$status == 1L, !length(run$output),
+              grepl("line 2, column 'weights'", run$errors, fixed = TRUE))
+}
+
+for (args in list("--drop-small-weights", c("--drop-small-weights", "1"), "--retry-split",
+                  c("--retry-split", "5000"), c("--retry-split", "5100", "--max-terms", "5100"))) {
+    run <- run_batch(skat_csv, args)
+    stopifnot(run$status == 1L, !length(run$output),
+              grepl(args[1L], run$errors, fixed = TRUE))
+}

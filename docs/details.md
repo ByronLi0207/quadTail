@@ -83,21 +83,21 @@ Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package
 ```
 
 ```csv
-"test_id","p_upper","log_lower","log_upper","status","tolerance_met","precision_limited"
-"chr1_101000_131000",0.0551016706267581,-2.89857525171524,-2.89857524337804,converged,TRUE,FALSE
-"chr2_212000_259000",0.023087154535959,-3.76847890273703,-3.76847889681901,converged,TRUE,FALSE
-"chr3_311000_366000",0,-996.598802618338,-996.598802618052,converged,TRUE,FALSE
+"test_id","p_upper","log_lower","log_upper","status","tolerance_met","precision_limited","log10_p_upper"
+"chr1_101000_131000",0.0551016706267581,-2.89857525171524,-2.89857524337804,converged,TRUE,FALSE,-1.25883523358046
+"chr2_212000_259000",0.023087154535959,-3.76847890273703,-3.76847889681901,converged,TRUE,FALSE,-1.63662959005735
+"chr3_311000_366000",0,-996.598802618338,-996.598802618052,converged,TRUE,FALSE,-432.817360648408
 ```
 
-Use one test per line in a UTF-8 CSV with columns `test_id`, `statistic`, `weights` and optional `df`. A UTF-8 BOM and blank lines are allowed. Header capitalization and surrounding spaces are ignored. Extra named columns are allowed.
+Use one test per line in a UTF-8 CSV with columns `test_id`, `statistic`, `weights` and optional `df`. A UTF-8 BOM and blank lines are allowed. Header capitalization and surrounding spaces are ignored. Extra named columns are allowed. If a standard header is absent, `Test ID`, `Gene`, `Gene ID`, `Region`, `Region ID` or `Set ID` can provide `test_id`, `Q`, `SKAT Q`, `Q Statistic` or `Test Statistic` can provide `statistic`, and `Eigenvalues`, `Eigen Values` or `Lambda` can provide `weights`. Aliases accept spaces, hyphens or underscores between words, the selected headers are reported on standard error, and competing aliases for a missing header cause an error.
 
-Separate weights or degrees of freedom with semicolons inside a field. Use one `df` or one per weight. Omit the `df` column to use 1 for every weight. Fill every required cell and every `df` cell when that column is present.
+Separate weights or degrees of freedom with semicolons inside a field. An eigenvalue alias also accepts an ungrouped comma list inside quotes, such as `"2,0.001,0"`. Use one `df` or one per weight. Omit the `df` column to use 1 for every weight. Fill every required cell and every `df` cell when that column is present.
 
 In quoted numeric fields, use commas for thousands and a decimal point for fractions, as in `"1,250.5"`. A grouped number may start with a sign. The first group has one to three digits without a leading zero, and each later group has exactly three digits.
 
-The script rejects nonzero inputs whose magnitude is below `.Machine$double.xmin`. If needed, rescale the statistic and all weights by the same factor before export. Degrees of freedom are unitless and keep their original scale.
+The script rejects nonzero statistics, retained weights and degrees of freedom whose magnitude is below `.Machine$double.xmin`. If needed, rescale the statistic and all weights by the same factor before export. Degrees of freedom are unitless and keep their original scale.
 
-The script writes the CSV to standard output in input order. `p_upper` is the upper bound on the p-value. In R, `quad_pvalue()` gives the interval midpoint. The CSV includes both bounds on the log scale as `log_lower` and `log_upper`. When `p_upper` is zero and `log_upper` is finite, as in the last row, the upper bound is too small to represent as a nonzero probability. For very small p-values, read `log_upper` and check `status`, `tolerance_met` and `precision_limited`.
+The script writes the CSV to standard output in input order. `p_upper` is the upper bound on the p-value. In R, `quad_pvalue()` gives the interval midpoint. The CSV includes both natural-log bounds as `log_lower` and `log_upper`. Read `log10_p_upper` when `p_upper` underflows to zero, as in the last row, and check `status`, `tolerance_met` and `precision_limited`.
 
 Use a unique `test_id` to match rows after sorting or joining the output. Include both cohort and region, for example `EUR:chr6:32576199-32610230` and `AFR:chr6:32576199-32610230`. Extra input columns are omitted from the output.
 
@@ -111,8 +111,8 @@ Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package
 ```
 
 ```csv
-"test_id","p_upper","log_lower","log_upper","status","tolerance_met","precision_limited"
-"no_resolution",NA,-Inf,0,numeric_limit,FALSE,TRUE
+"test_id","p_upper","log_lower","log_upper","status","tolerance_met","precision_limited","log10_p_upper"
+"no_resolution",NA,-Inf,0,numeric_limit,FALSE,TRUE,NA
 ```
 
 In R, `quad_pvalue(15, c(1e-10, 1e-9, 1e-8, 1, 2, 3))` prints `[1] NA` and warns that the numerical limit was reached.
@@ -135,6 +135,23 @@ For the CSV row `wide_spectrum,10000,1;10;100,1`, the default budget gives `term
 printf '%s\n' 'test_id,statistic,weights,df' 'wide_spectrum,10000,1;10;100,1' > wide-spectrum.csv
 Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' wide-spectrum.csv
 Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' --max-terms 10000 --details wide-spectrum.csv
+```
+
+For a SKAT-style export, `--drop-small-weights REL` removes nonnegative eigenvalues at or below `REL` times the row maximum and removes their corresponding degrees of freedom when supplied per weight. Use `--drop-small-weights 0` to remove zeros only, and read the resulting bounds for the retained spectrum. With `--retry-split N`, the script reruns each `split` row that missed tolerance once at `N`, which must exceed the initial term budget (5,000 by default).
+
+```sh
+cat > skat-style.csv <<'CSV'
+Gene,Q,Eigenvalues,Variants
+wide,23,"2,0.001,0.0,1e-14",4
+tiny,4000,"2,2,0.0",3
+CSV
+Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' --drop-small-weights 1e-10 --retry-split 50000 --details skat-style.csv
+```
+
+```csv
+"test_id","p_upper","log_lower","log_upper","status","tolerance_met","precision_limited","log10_p_upper","terms"
+"wide",0.000696149189428167,-7.26994657455342,-7.26994656797342,converged,TRUE,FALSE,-3.15729767820234,47847
+"tiny",0,-1000,-1000,exact,TRUE,FALSE,-434.294481903252,1
 ```
 
 ## Get p-values from genotypes

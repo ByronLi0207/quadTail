@@ -50,8 +50,8 @@ Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package
 ```
 
 ```csv
-"test_id","p_upper","log_lower","log_upper","status","tolerance_met","precision_limited"
-"sat-coaching",0.680491431347262,-0.384940052215012,-0.384940048671198,converged,TRUE,FALSE
+"test_id","p_upper","log_lower","log_upper","status","tolerance_met","precision_limited","log10_p_upper"
+"sat-coaching",0.680491431347262,-0.384940052215012,-0.384940048671198,converged,TRUE,FALSE,-0.16717733900147
 ```
 
 The upper end of the tail interval is `p_upper`. The two log endpoints are

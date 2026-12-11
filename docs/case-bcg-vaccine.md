@@ -37,8 +37,8 @@ Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package
 ```
 
 ```csv
-"test_id","p_upper","log_lower","log_upper","status","tolerance_met","precision_limited"
-"bcg-vaccine",0.00684469253188153,-4.98428174287286,-4.98428173989464,converged,TRUE,FALSE
+"test_id","p_upper","log_lower","log_upper","status","tolerance_met","precision_limited","log10_p_upper"
+"bcg-vaccine",0.00684469253188153,-4.98428174287286,-4.98428173989464,converged,TRUE,FALSE,-2.16464605588738
 ```
 
 ## How to read it

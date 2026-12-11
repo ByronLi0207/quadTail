@@ -43,8 +43,8 @@ Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package
 ```
 
 ```csv
-"test_id","p_upper","log_lower","log_upper","status","tolerance_met","precision_limited"
-"loadcell",4.82244339402853e-06,-12.2422298330716,-12.2422298301248,converged,TRUE,FALSE
+"test_id","p_upper","log_lower","log_upper","status","tolerance_met","precision_limited","log10_p_upper"
+"loadcell",4.82244339402853e-06,-12.2422298330716,-12.2422298301248,converged,TRUE,FALSE,-5.31673286141458
 ```
 
 ## How to read it

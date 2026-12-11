@@ -32,11 +32,12 @@ csv_fields <- function(record, line) {
     fields
 }
 
-csv_numbers <- function(field, line, column, positive_vector = FALSE, allow_subnormal = FALSE) {
-    # An appended sentinel preserves an empty item after a trailing semicolon.
+csv_numbers <- function(field, line, column, positive_vector = FALSE, allow_subnormal = FALSE,
+                        separator = ";", allow_zero = FALSE) {
+    # An appended sentinel preserves an empty item after a trailing separator.
     items <- field
     if (positive_vector) {
-        items <- head(strsplit(paste0(field, ";end"), ";", fixed = TRUE)[[1L]], -1L)
+        items <- head(strsplit(paste0(field, separator, "end"), separator, fixed = TRUE)[[1L]], -1L)
     }
     items <- trimws(items)
     fail <- function(bad, detail) {
@@ -44,8 +45,9 @@ csv_numbers <- function(field, line, column, positive_vector = FALSE, allow_subn
     }
     missing <- toupper(items) %in% c("", "NA", "N/A")
     if (any(missing)) {
+        delimiter <- if (separator == ";") "semicolon" else "comma"
         detail <- if (!positive_vector || length(items) == 1L) "Enter a number." else
-            "Fill each item or remove the extra semicolon."
+            paste0("Fill each item or remove the extra ", delimiter, ".")
         fail(missing, paste("missing value.", detail))
     }
     decimal <- "(?:[0-9]+|[1-9][0-9]{0,2}(?:,[0-9]{3})+)(?:\\.[0-9]*)?|\\.[0-9]+"
@@ -66,8 +68,13 @@ csv_numbers <- function(field, line, column, positive_vector = FALSE, allow_subn
             "Rescale the statistic and weights by the same factor before export."
         fail(subnormal, paste("number is subnormal.", remedy))
     }
-    if (positive_vector && any(values <= 0)) {
-        csv_error(line, column, "values must be positive. Enter numbers greater than zero.")
+    if (positive_vector) {
+        if (allow_zero && any(values < 0)) {
+            csv_error(line, column, "weights must be nonnegative. Check the eigenvalues.")
+        }
+        if (!allow_zero && any(values <= 0)) {
+            csv_error(line, column, "values must be positive. Enter numbers greater than zero.")
+        }
     }
     values
 }
@@ -94,7 +101,27 @@ read_csv_lines <- function(path) {
     )
 }
 
-batch_csv <- function(path, max_terms, details, output_file = stdout(), warn = TRUE) {
+batch_columns <- function(header, line) {
+    aliases <- list(test_id = c("test_id", "gene", "gene_id", "region", "region_id", "set_id"),
+                    statistic = c("statistic", "q", "skat_q", "q_statistic", "test_statistic"),
+                    weights = c("eigenvalues", "eigen_values", "lambda"))
+    required <- names(aliases)
+    columns <- match(required, header)
+    normalized <- gsub("[[:space:]-]+", "_", header)
+    for (i in which(is.na(columns))) {
+        candidates <- which(normalized %in% aliases[[i]])
+        if (length(candidates) > 1L) {
+            csv_error(line, required[i], paste0("ambiguous aliases: ",
+                      paste(header[candidates], collapse = ", "), ". Use the standard column name."))
+        }
+        if (length(candidates)) columns[i] <- candidates
+    }
+    csv_require_columns(required[!is.na(columns)], required, line)
+    setNames(columns, required)
+}
+
+batch_csv <- function(path, max_terms, details, output_file = stdout(), warn = TRUE,
+                      drop_small_weights = NULL, retry_split = NULL) {
     records <- drop_bom(read_csv_lines(path))
     invalid <- match(FALSE, validUTF8(records), nomatch = 0L)
     if (invalid) csv_error(invalid, 1L, "expected UTF-8 text. Save the file as UTF-8 CSV.")
@@ -102,8 +129,8 @@ batch_csv <- function(path, max_terms, details, output_file = stdout(), warn = T
     if (!length(lines)) csv_error(1L, 1L, "add a header with test_id, statistic and weights.")
 
     header_line <- lines[1L]
-    header <- trimws(csv_fields(records[header_line], header_line))
-    header <- chartr("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", header)
+    original <- trimws(csv_fields(records[header_line], header_line))
+    header <- chartr("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", original)
     empty <- match("", header, nomatch = 0L)
     if (empty) {
         detail <- "column name is empty. Give each column a name."
@@ -117,10 +144,16 @@ batch_csv <- function(path, max_terms, details, output_file = stdout(), warn = T
         csv_error(header_line, duplicate, paste0("duplicate column name '", header[duplicate],
                   "'. Rename or remove the duplicate column."))
     }
-    csv_require_columns(header, c("test_id", "statistic", "weights"), header_line)
+    columns <- batch_columns(header, header_line)
     if (length(lines) == 1L) csv_error(header_line + 1L, 1L, "add at least one test below the header.")
 
     has_df <- "df" %in% header
+    source_names <- setNames(header[columns], names(columns))
+    id_column <- source_names[["test_id"]]
+    statistic_column <- source_names[["statistic"]]
+    weights_column <- source_names[["weights"]]
+    eigenvalue_column <- weights_column != "weights"
+    filter_weights <- !is.null(drop_small_weights)
     rows <- lapply(lines[-1L], function(line) {
         fields <- csv_fields(records[line], line)
         width <- length(fields)
@@ -131,11 +164,15 @@ batch_csv <- function(path, max_terms, details, output_file = stdout(), warn = T
             csv_error(line, length(header) + 1L, "extra field. Use quotes around fields containing commas.")
         }
         names(fields) <- header
-        id <- fields[["test_id"]]
-        if (!nzchar(trimws(id))) csv_error(line, "test_id", "test ID is empty. Enter an ID for the test.")
-        statistic <- csv_numbers(fields[["statistic"]], line, "statistic")
-        weights_field <- fields[["weights"]]
-        weights <- csv_numbers(weights_field, line, "weights", positive_vector = TRUE)
+        id <- fields[[id_column]]
+        if (!nzchar(trimws(id))) csv_error(line, id_column, "test ID is empty. Enter an ID for the test.")
+        statistic <- csv_numbers(fields[[statistic_column]], line, statistic_column)
+        weights_field <- fields[[weights_column]]
+        # A single comma-grouped weight in the standard column remains a number.
+        separator <- if (eigenvalue_column && !grepl(";", weights_field, fixed = TRUE)) "," else ";"
+        weights <- csv_numbers(weights_field, line, weights_column, positive_vector = TRUE,
+                               allow_subnormal = filter_weights, separator = separator,
+                               allow_zero = filter_weights)
         df_field <- "1"
         df <- 1
         if (has_df) {
@@ -146,9 +183,25 @@ batch_csv <- function(path, max_terms, details, output_file = stdout(), warn = T
             }
         }
 
+        dropped <- 0L
+        if (filter_weights) {
+            keep <- weights > 0
+            if (drop_small_weights > 0 && any(keep)) {
+                keep <- weights / max(weights) > drop_small_weights
+            }
+            if (!any(keep)) csv_error(line, weights_column, "no positive weights remain after filtering.")
+            dropped <- sum(!keep)
+            weights <- weights[keep]
+            if (any(weights < .Machine$double.xmin)) {
+                csv_error(line, weights_column,
+                          "retained weight is subnormal. Rescale the statistic and weights by the same factor before export.")
+            }
+            if (length(df) > 1L) df <- df[keep]
+        }
+
         # Key by validated text to avoid rounding distinct numbers to the
         # same printed value. Neither numeric field can contain a pipe.
-        list(id = id, statistic = statistic, weights = weights, df = df,
+        list(id = id, statistic = statistic, weights = weights, df = df, dropped = dropped,
              key = paste(weights_field, df_field, sep = "|"))
     })
 
@@ -165,6 +218,17 @@ batch_csv <- function(path, max_terms, details, output_file = stdout(), warn = T
     for (i in groups) {
         config <- rows[[i[1L]]]
         tail <- quadTail::quad_tail(statistic[i], config$weights, config$df, max_terms = max_terms)
+        if (!is.null(retry_split)) {
+            pending <- which(tail$status == "split" & !tail$tolerance_met)
+            if (length(pending)) {
+                retried <- quadTail::quad_tail(statistic[i[pending]], config$weights, config$df,
+                                               max_terms = retry_split)
+                narrower <- retried$log_upper - retried$log_lower <
+                    tail$log_upper[pending] - tail$log_lower[pending]
+                use <- retried$tolerance_met | (retried$status != "numeric_limit" & narrower)
+                tail[pending[use], ] <- retried[use, , drop = FALSE]
+            }
+        }
         log_lower[i] <- tail$log_lower
         log_upper[i] <- tail$log_upper
         status[i] <- tail$status
@@ -174,8 +238,11 @@ batch_csv <- function(path, max_terms, details, output_file = stdout(), warn = T
     }
     unresolved <- status == "numeric_limit"
     p_upper <- exp(log_upper)
+    log10_p_upper <- log_upper / log(10)
     p_upper[unresolved] <- NA_real_
-    result <- data.frame(p_upper, log_lower, log_upper, status, tolerance_met, precision_limited)
+    log10_p_upper[unresolved] <- NA_real_
+    result <- data.frame(p_upper, log_lower, log_upper, status, tolerance_met, precision_limited,
+                         log10_p_upper)
     if (details) result$terms <- terms
     # Format the ASCII columns with write.table and write IDs without locale conversion.
     output <- utils::capture.output(
@@ -184,6 +251,18 @@ batch_csv <- function(path, max_terms, details, output_file = stdout(), warn = T
     ids <- gsub('"', '""', test_id, fixed = TRUE)
     output <- c(paste0('"test_id",', output[1L]), paste0('"', ids, '",', output[-1L]))
     writeLines(enc2utf8(output), con = output_file, useBytes = TRUE)
+    if (warn && any(source_names != names(columns))) {
+        mapping <- paste0(names(columns), "='", original[columns], "'")
+        if (has_df) mapping <- c(mapping, paste0("df='", original[match("df", header)], "'"))
+        message("Input columns: ", paste(mapping, collapse = ", "), ".")
+    }
+    if (warn && filter_weights) {
+        dropped <- vapply(rows, function(row) row$dropped, 0L)
+        if (any(dropped > 0L)) {
+            message("Dropped ", sum(dropped), " weights at relative cutoff ", format(drop_small_weights),
+                    " across ", sum(dropped > 0L), " test(s). Bounds use the retained weights.")
+        }
+    }
     numeric_count <- sum(unresolved)
     missed <- which(!tolerance_met)
     if (warn && length(missed)) {
@@ -192,9 +271,11 @@ batch_csv <- function(path, max_terms, details, output_file = stdout(), warn = T
             label <- if (length(line) == 1L) "line" else "lines"
             paste(label, paste(line, collapse = ", "))
         }, "")
-        columns <- if (has_df) "'statistic', 'weights' and 'df'" else "'statistic' and 'weights'"
+        input <- sprintf("'%s'", c(statistic_column, weights_column))
+        inputs <- if (has_df) paste0(paste(input, collapse = ", "), " and 'df'") else
+            paste(input, collapse = " and ")
         advice <- c(
-            paste0("Review input columns ", columns, ". Check the log bounds before using p_upper."),
+            paste0("Review input columns ", inputs, ". Check the log bounds before using p_upper."),
             if ("term_limit" %in% names(affected)) "Try a higher --max-terms for term_limit rows.",
             if (numeric_count) paste0("No p-value for ", numeric_count,
                                       " test(s). Try a method with higher precision for numeric_limit rows.")
@@ -208,33 +289,51 @@ batch_csv <- function(path, max_terms, details, output_file = stdout(), warn = T
 
 batch_usage <- paste(
     "Usage: Rscript --vanilla -e \"source(system.file('scripts', 'quad-tail-batch.R',",
-    "package = 'quadTail', mustWork = TRUE))\" [--max-terms N] [--details] INPUT.csv"
+    "package = 'quadTail', mustWork = TRUE))\" [--max-terms N] [--retry-split N]",
+    "[--drop-small-weights REL] [--details] INPUT.csv"
 )
 
 batch_args <- function(args) {
-    path <- max_terms <- NULL
-    details <- FALSE
+    options <- list(path = NULL, max_terms = NULL, details = FALSE,
+                    drop_small_weights = NULL, retry_split = NULL)
     while (length(args)) {
         arg <- args[1L]
         args <- args[-1L]
-        if (arg == "--max-terms") {
-            if (!is.null(max_terms)) stop("Use --max-terms only once.", call. = FALSE)
+        if (arg %in% c("--max-terms", "--retry-split")) {
+            key <- if (arg == "--max-terms") "max_terms" else "retry_split"
+            if (!is.null(options[[key]])) stop("Use ", arg, " only once.", call. = FALSE)
             n <- if (length(args) && grepl("^[0-9]+$", args[1L])) as.numeric(args[1L]) else 0
             if (n < 1 || n >= .Machine$integer.max) {
-                stop("--max-terms needs an integer from 1 through 2147483646.", call. = FALSE)
+                stop(arg, " needs an integer from 1 through 2147483646.", call. = FALSE)
             }
-            max_terms <- as.integer(n)
+            options[[key]] <- as.integer(n)
+            args <- args[-1L]
+        } else if (arg == "--drop-small-weights") {
+            if (!is.null(options$drop_small_weights)) {
+                stop("Use --drop-small-weights only once.", call. = FALSE)
+            }
+            detail <- "--drop-small-weights needs a relative cutoff from 0 up to but below 1."
+            if (!length(args)) stop(detail, call. = FALSE)
+            rel <- csv_numbers(args[1L], 1L, arg, allow_subnormal = TRUE)
+            if (rel < 0 || rel >= 1) stop(detail, call. = FALSE)
+            options$drop_small_weights <- rel
             args <- args[-1L]
         } else if (arg == "--details") {
-            details <- TRUE
-        } else if (is.null(path) && nzchar(arg) && !startsWith(arg, "-")) {
-            path <- arg
+            options$details <- TRUE
+        } else if (is.null(options$path) && nzchar(arg) && !startsWith(arg, "-")) {
+            options$path <- arg
         } else {
             stop("Expected one CSV file path. ", batch_usage, call. = FALSE)
         }
     }
-    if (is.null(path)) stop("Expected a CSV file path. ", batch_usage, call. = FALSE)
-    list(path = path, max_terms = max_terms, details = details)
+    if (is.null(options$path)) stop("Expected a CSV file path. ", batch_usage, call. = FALSE)
+    if (!is.null(options$retry_split)) {
+        initial <- if (is.null(options$max_terms)) formals(quadTail::quad_tail)$max_terms else options$max_terms
+        if (options$retry_split <= initial) {
+            stop("--retry-split must exceed the initial term budget (", initial, ").", call. = FALSE)
+        }
+    }
+    options
 }
 
 args <- commandArgs(trailingOnly = TRUE)
@@ -245,10 +344,14 @@ if (length(args) == 1L && args %in% c("--help", "-h")) {
                  "  weights     Positive null distribution weights separated by semicolons",
                  "  df          Optional positive degrees of freedom separated by semicolons",
                  "              Use one value or one per weight. Omit the column to use 1.",
+                 "              Gene, Q and Eigenvalues are SKAT-style aliases.",
+                 '              Use quoted comma lists in Eigenvalues, as in "2,0.001,0".',
                  "", 'Use a decimal point. Quote fields with thousands commas, as in "6,000".',
                  "A grouped number must start with 1-9 and have three digits after each comma.",
                  "Rescale subnormal statistics and weights together before export.",
                  "", "Use --max-terms N to raise the series limit for term_limit rows.",
+                 "Use --retry-split N to retry unresolved split rows with a higher limit.",
+                 "Use --drop-small-weights REL to drop weights at or below REL times the row maximum.",
                  "Use --details to append the reported term count as the terms column.",
                  "", "Use --skat-export --help for a continuous SKAT export.",
                  "Use --skat-scan-export --help to export an existing continuous SKAT scan.",
@@ -282,7 +385,7 @@ path <- NULL
 unresolved <- tryCatch({
     options <- batch_args(args)
     path <- options$path
-    batch_csv(path, options$max_terms, options$details)
+    do.call(batch_csv, options)
 }, error = function(e) {
     location <- if (is.null(path)) "" else paste0(path, ": ")
     message("Error: ", location, conditionMessage(e))
