@@ -105,7 +105,13 @@ batch_csv <- function(path, max_terms, details, output_file = stdout(), warn = T
     header <- trimws(csv_fields(records[header_line], header_line))
     header <- chartr("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", header)
     empty <- match("", header, nomatch = 0L)
-    if (empty) csv_error(header_line, empty, "column name is empty. Give each column a name.")
+    if (empty) {
+        detail <- "column name is empty. Give each column a name."
+        if (empty == 1L) {
+            detail <- paste(detail, "If write.csv() added row names, export with row.names = FALSE.")
+        }
+        csv_error(header_line, empty, detail)
+    }
     duplicate <- anyDuplicated(header)
     if (duplicate) {
         csv_error(header_line, duplicate, paste0("duplicate column name '", header[duplicate],

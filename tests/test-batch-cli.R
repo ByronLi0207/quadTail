@@ -139,6 +139,10 @@ expect_error <- function(lines, location, explanation) {
 }
 
 header <- "test_id,statistic,weights"
+with_row_names <- capture.output(
+    write.csv(data.frame(test_id = "a", statistic = 10, weights = "3"))
+)
+expect_error(with_row_names, "line 1, column 1", "row.names = FALSE")
 expect_error(c("", "test_id,statistic", "a,10"),
              "line 2, column 'weights'", "required")
 stopifnot(

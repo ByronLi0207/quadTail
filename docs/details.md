@@ -6,6 +6,8 @@ The guide also covers [SKAT export](#export-and-review-continuous-skat-tests), [
 
 Another worked case tests whether BCG vaccine trials disagree. [BCG vaccine trials](case-bcg-vaccine.md#run-the-test)
 
+For a calibration example, check straight-line fits in two load bands. [NIST load cell](case-load-cell.md)
+
 ## Get a p-value in R
 
 [Install quadTail](../README.md#install) and try the [first p-value example](../README.md#get-a-p-value-in-r). These examples go further into the tail.
