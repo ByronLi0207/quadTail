@@ -309,6 +309,52 @@ check_review_cli <- function() {
     write_threshold(c("scan_alpha,scan_planned_tests", "0.05,20000", "0.05,19999.5", "0.05,20000"))
     expect_bad_input(bad_output, paste0(batch, ": line 4, column 'scan_planned_tests'"), "whole number")
 
+    bench_batch <- c("Test ID,Test Statistic,Eigenvalues,df,Station ID,Reported p-value,P-value Cutoff",
+                     "0031,18,0.5;1.5,2;2,BENCH-07,0.014,0.01",
+                     "0035,15,0.5;1.5,2;2,BENCH-12,0.009,0.01",
+                     "0050,6,0.5;1.5,2;2,BENCH-07,0.23,0.01")
+    write_utf8(bench_batch, batch)
+    stopifnot(run_cli(batch) == 0L, file.copy(stdout, tails, overwrite = TRUE), run(report) == 0L)
+    bench <- read_report(report)
+    stopifnot("bench review uses the reported p-values and the exported cutoff" =
+                  identical(bench$test_id, c("0031", "0035", "0050")) &&
+                  all(bench$review_cutoff == 0.01) &&
+                  identical(bench$old_p_value, c(0.014, 0.009, 0.23)) &&
+                  identical(bench$review_result, c("at or below cutoff", "above cutoff", "above cutoff")) &&
+                  identical(bench$old_call, c("above", "at or below", "above")) &&
+                  identical(bench$call_changed, c(TRUE, TRUE, FALSE)),
+              run(report, c("--cutoff", "0.02")) == 0L,
+              all(read_report(report)$review_cutoff_source == "command_line"))
+
+    stopifnot(run(markdown, c("--markdown", "--focus")) == 0L)
+    table <- readLines(markdown, encoding = "UTF-8")
+    stopifnot("the focused bench handoff shows the station for each changed call" =
+                  all(c("| Test ID | Station ID | Old p | Upper p bound | Old call | New call |",
+                        "| 0031 | BENCH-07 | 0.014 | 0.00371812 | above | at or below |",
+                        "| 0035 | BENCH-12 | 0.009 | 0.0101068 | at or below | above |") %in% table) &&
+                  !any(startsWith(table, "| 0050 |")))
+
+    bench_station <- paste(bench_batch, c("station_id", "BENCH|PRIMARY", "BENCH-13", "BENCH-14"), sep = ",")
+    write_utf8(bench_station, batch)
+    stopifnot(run(markdown, "--markdown") == 0L)
+    table <- readLines(markdown, encoding = "UTF-8")
+    stopifnot("the standard station header wins and its values are escaped" =
+                  any(startsWith(table, "| 0031 | BENCH&#124;PRIMARY |")) &&
+                  !any(grepl("BENCH-07", table, fixed = TRUE)))
+
+    write_utf8(sub(",0.009,0.01$", ",0.009,0.02", bench_batch), batch)
+    expect_bad_input(bad_output, paste0(batch, ": line 3, column 'p-value cutoff'"), "same")
+
+    bench_exact <- paste(bench_batch, c("old_p_value,scan_cutoff", "0.002,0.004", "0.02,0.004", "0.23,0.004"),
+                         sep = ",")
+    write_utf8(sub(",0.014,0.01,", ",ignored,ignored,", bench_exact, fixed = TRUE), batch)
+    stopifnot(run(report) == 0L)
+    bench <- read_report(report)
+    stopifnot("standard review headers take precedence over export aliases" =
+                  all(bench$review_cutoff == 0.004) &&
+                  identical(bench$old_p_value, c(0.002, 0.02, 0.23)) &&
+                  identical(bench$call_changed, rep(FALSE, 3L)))
+
     alias_batch <- c("Region,Q,Lambda,df,cohort",
                      '0008\u03b2,4,"2,2",1;1,cohort A',
                      '0010,12,"2,2",1;1,cohort B')

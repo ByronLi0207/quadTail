@@ -101,6 +101,28 @@ The script writes the CSV to standard output in input order. `p_upper` is the up
 
 Use a unique `test_id` to match rows after sorting or joining the output. Include both cohort and region, for example `EUR:chr6:32576199-32610230` and `AFR:chr6:32576199-32610230`. Extra input columns are omitted from the output.
 
+### Review a weekly test bench export
+
+The review accepts `Reported p-value` for `old_p_value` and `P-value Cutoff` for `scan_cutoff` when the corresponding standard header is absent. Use the same saved cutoff on every row to compare the original and recomputed calls.
+
+The Markdown handoff includes the station for each test when the input has `station_id` or its fallback `Station ID`.
+
+```sh
+cat > bench-tests.csv <<'CSV'
+Test ID,Test Statistic,Eigenvalues,df,Station ID,Reported p-value,P-value Cutoff
+0031,18,0.5;1.5,2;2,BENCH-07,0.014,0.01
+0035,15,0.5;1.5,2;2,BENCH-12,0.009,0.01
+0050,6,0.5;1.5,2;2,BENCH-07,0.23,0.01
+CSV
+Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' bench-tests.csv > bench-tails.csv
+Rscript --vanilla -e 'source(system.file("scripts", "quad-tail-batch.R", package = "quadTail", mustWork = TRUE))' --review --markdown --focus bench-tests.csv bench-tails.csv bench-handoff.md
+```
+
+| Test ID | Station ID | Old p | Upper p bound | Old call | New call |
+| --- | --- | --- | --- | --- | --- |
+| 0031 | BENCH-07 | 0.014 | 0.00371812 | above | at or below |
+| 0035 | BENCH-12 | 0.009 | 0.0101068 | at or below | above |
+
 ## See what happens at the numerical limit
 
 For a result outside the numerical range, try this input.

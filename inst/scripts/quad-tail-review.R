@@ -70,7 +70,7 @@ review_markdown <- function(path, data, summary, focus, inputs, scan_file, cutof
         }
     }
 
-    labels <- c(test_id = "test_id", gene = "gene", mask = "mask", old_p_value = "Old p",
+    labels <- c(test_id = "test_id", station_id = "Station ID", gene = "gene", mask = "mask", old_p_value = "Old p",
                 p_upper = "Upper p", old_call = "Old call", review_result = "New call")
     if (focus) {
         keep <- data$review_result != "above cutoff" | data$call_changed %in% TRUE
@@ -130,11 +130,13 @@ review_command <- function(args, from_scan = FALSE) {
         } else {
             c("Join by test_id and rank smaller upper p-value bounds first.",
               "Use --cutoff P to set the cutoff (greater than 0 and at most 1).",
-              "Otherwise use the saved scan cutoff when available.",
+              "Otherwise use the saved cutoff when available (scan_cutoff or P-value Cutoff).",
+              "Use old_p_value or Reported p-value for the original p-values.",
               "For a batch without a saved cutoff, use 0.05 divided by the number of tests.")
         }
         writeLines(c(usage, cutoff_help,
                      "Output is CSV. Use --markdown for a short handoff table.",
+                     "Markdown includes station_id or Station ID when present.",
                      "Add --focus to show only selected, changed, or unresolved tests in Markdown."))
         return(invisible(NULL))
     }
@@ -187,11 +189,15 @@ review_command <- function(args, from_scan = FALSE) {
 
     batch <- workflow_read(files[1L], character())
     batch_header <- names(batch$columns)
-    id_column <- tryCatch(
-        batch_columns(batch_header, batch$header_line, "test_id")[["test_id"]],
+    review_aliases <- list(old_p_value = "reported_p_value", scan_cutoff = "p_value_cutoff")
+    if (markdown) review_aliases$station_id <- "station_id"
+    columns <- tryCatch(
+        c(batch_columns(batch_header, batch$header_line, "test_id"),
+          csv_match_columns(batch_header, batch$header_line, review_aliases)),
         error = function(e) stop(batch$path, ": ", conditionMessage(e), call. = FALSE)
     )
-    batch_id <- batch_header[id_column]
+    sources <- setNames(batch_header[columns], names(columns))
+    batch_id <- sources[["test_id"]]
     tail_columns <- c("p_upper", "log_lower", "log_upper", "status", "tolerance_met", "precision_limited")
     tails <- workflow_read(files[2L], c("test_id", tail_columns))
     ids <- review_ids(batch, batch_id)
@@ -228,9 +234,13 @@ review_command <- function(args, from_scan = FALSE) {
                        "column name is used by the review. Rename the batch column.")
     }
     numeric_columns <- c("sample_count", "variant_count", "input_variant_count", "q", "statistic",
-                         "skat_q", "q_difference", "residual_variance", "rho", "old_p_value")
+                         "skat_q", "q_difference", "residual_variance", "rho")
     for (column in intersect(names(metadata), numeric_columns)) {
         metadata[[column]] <- review_numbers(batch, column, missing_p, allow_subnormal = TRUE)
+    }
+    old_p_column <- sources[["old_p_value"]]
+    if (!is.na(old_p_column)) {
+        metadata$old_p_value <- review_numbers(batch, old_p_column, missing_p, allow_subnormal = TRUE)
     }
     marker_counts <- workflow_marker_counts(names(metadata), function(column, label) {
         review_numbers(batch, column, missing_p, allow_subnormal = TRUE)
@@ -241,15 +251,21 @@ review_command <- function(args, from_scan = FALSE) {
         names(metadata)[positions] <- names(marker_counts)
     }
 
-    scan_fields <- intersect(c("scan_cutoff", "scan_alpha", "scan_planned_tests"), names(metadata))
-    saved_values <- setNames(lapply(scan_fields, function(column) {
+    scan_columns <- c(scan_cutoff = sources[["scan_cutoff"]], scan_alpha = "scan_alpha",
+                      scan_planned_tests = "scan_planned_tests")
+    scan_columns <- scan_columns[scan_columns %in% batch_header]
+    saved_values <- lapply(scan_columns, function(column) {
         workflow_number(batch, column, allow_subnormal = TRUE)
-    }), scan_fields)
-    saved <- workflow_scan_threshold(saved_values, function(row, column, detail) {
-        line <- if (column %in% scan_fields) batch$lines[row] else batch$header_line
-        workflow_error(batch$path, line, column, detail)
     })
-    for (column in scan_fields) metadata[[column]] <- rep(workflow_threshold_text(saved_values[[column]][1L]), length(ids))
+    saved <- workflow_scan_threshold(saved_values, function(row, column, detail) {
+        if (column %in% names(scan_columns)) {
+            workflow_error(batch$path, batch$lines[row], scan_columns[[column]], detail)
+        }
+        workflow_error(batch$path, batch$header_line, column, detail)
+    })
+    for (column in names(saved_values)) {
+        metadata[[column]] <- rep(workflow_threshold_text(saved_values[[column]][1L]), length(ids))
+    }
     alpha <- NA_real_
     source <- source_description <- NULL
     if (is.null(cutoff)) {
@@ -261,6 +277,9 @@ review_command <- function(args, from_scan = FALSE) {
             alpha <- saved$alpha
             source <- saved$source
             source_description <- saved$description
+            if (source == "scan_cutoff" && scan_columns[["scan_cutoff"]] != "scan_cutoff") {
+                source_description <- "Saved p-value cutoff from the batch CSV."
+            }
         }
         cutoff_text <- if (is.null(saved)) sprintf("%.8g", cutoff) else workflow_threshold_text(cutoff)
     } else if (!is.null(saved)) {
@@ -297,6 +316,8 @@ review_command <- function(args, from_scan = FALSE) {
                        sum(result == "at or below cutoff"), sum(result == "above cutoff"),
                        sum(result == "review needed"), cutoff_text)
     if (markdown) {
+        station_column <- sources[["station_id"]]
+        if (!is.na(station_column)) data$station_id <- data[[station_column]]
         review_markdown(files[3L], data, summary, focus, files[1:2], scan_file, source_description)
     } else {
         # Keep the supplied decimal digits or enough digits to recover a saved cutoff.

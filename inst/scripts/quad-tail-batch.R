@@ -114,22 +114,28 @@ read_csv_lines <- function(path) {
     )
 }
 
-batch_columns <- function(header, line, required = c("test_id", "statistic", "weights")) {
-    aliases <- list(test_id = c("test_id", "gene", "gene_id", "region", "region_id", "set_id"),
-                    statistic = c("statistic", "q", "skat_q", "q_statistic", "test_statistic"),
-                    weights = c("eigenvalues", "eigen_values", "lambda"))
-    columns <- match(required, header)
+csv_match_columns <- function(header, line, aliases) {
+    standard <- names(aliases)
+    columns <- match(standard, header)
     normalized <- gsub("[\\h\\v-]+", "_", header, perl = TRUE)
     for (i in which(is.na(columns))) {
-        candidates <- which(normalized %in% aliases[[required[i]]])
+        candidates <- which(normalized %in% aliases[[i]])
         if (length(candidates) > 1L) {
-            csv_error(line, required[i], paste0("ambiguous aliases: ",
+            csv_error(line, standard[i], paste0("ambiguous aliases: ",
                       paste(header[candidates], collapse = ", "), ". Use the standard column name."))
         }
         if (length(candidates)) columns[i] <- candidates
     }
-    csv_require_columns(required[!is.na(columns)], required, line)
-    setNames(columns, required)
+    setNames(columns, standard)
+}
+
+batch_columns <- function(header, line, required = c("test_id", "statistic", "weights")) {
+    aliases <- list(test_id = c("test_id", "gene", "gene_id", "region", "region_id", "set_id"),
+                    statistic = c("statistic", "q", "skat_q", "q_statistic", "test_statistic"),
+                    weights = c("eigenvalues", "eigen_values", "lambda"))
+    columns <- csv_match_columns(header, line, aliases[required])
+    csv_require_columns(names(columns)[!is.na(columns)], required, line)
+    columns
 }
 
 batch_csv <- function(path, max_terms, details, output_file = stdout(), warn = TRUE,
