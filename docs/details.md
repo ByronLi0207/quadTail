@@ -217,7 +217,7 @@ Review: 1 at or below cutoff, 1 above cutoff, 0 need review (cutoff 0.025). Revi
 
 Upper p is the upper bound of the p-value interval. Calls use unrounded values.
 
-The old call uses the reported old p-value. The new call uses the interval and its status. The change count covers rows with a valid old p-value and a definite new call. See `log_upper` in the CSV if the upper p-value underflows to zero.
+The old call uses the reported old p-value. The new call uses the interval and its status. The change count covers rows with a valid old p-value and a definite new call. Markdown shows very small upper bounds in scientific notation. In the CSV, read `log_upper` when `p_upper` is too small to be stored as a nonzero number.
 
 ### Review at the original scan cutoff
 

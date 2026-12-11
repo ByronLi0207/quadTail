@@ -83,11 +83,15 @@ review_markdown <- function(path, data, summary, focus, inputs) {
     for (column in intersect(c("old_p_value", "p_upper"), names(data))) {
         value <- data[[column]]
         data[[column]] <- ifelse(is.na(value), "", sprintf("%.6g", value))
-        if (focus && column == "p_upper") {
+        if (column == "p_upper") {
             tiny <- !is.na(value) & value < .Machine$double.xmin & is.finite(log_upper)
-            log_p <- log_upper[tiny]
-            power <- floor(log_p / log(10))
-            data[[column]][tiny] <- sprintf("%.6ge%.0f", exp(log_p - power * log(10)), power)
+            log10_p <- log_upper[tiny] / log(10)
+            power <- floor(log10_p)
+            mantissa <- signif(10^(log10_p - power), 6L)
+            carry <- mantissa >= 10
+            mantissa[carry] <- 1
+            power[carry] <- power[carry] + 1
+            data[[column]][tiny] <- sprintf("%.6ge%.0f", mantissa, power)
         }
     }
 

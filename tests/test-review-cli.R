@@ -103,7 +103,9 @@ check_review_cli <- function() {
         "Markdown keeps seven columns and every test" =
             length(rows) == 7L &&
             identical(rows[1L], "| test_id | gene | mask | Old p | Upper p | Old call | New call |"),
-        identical(rows[3L], "| 0001&#124;A | GENE01 | pLoF | 1e-13 | 0 | at or below | at or below |"),
+        "Markdown prints the same nonzero underflowed bound as focus" =
+            identical(rows[3L], paste0("| 0001&#124;A | GENE01 | pLoF | 1e-13 | ", upper_text,
+                                       " | at or below | at or below |")),
         identical(rows[4L], "| 0005 | GENE05 | pLoF | 0.5 | 0.00247875 | above | review needed |"),
         identical(rows[7L], "| 0003 | GENE03 | pLoF |  |  |  | review needed |"),
         "only definite calls are compared" = any(endsWith(table, "0 of 2 comparable calls changed.")),
@@ -150,6 +152,17 @@ check_review_cli <- function() {
               !any(c("old_call", "call_changed") %in% names(subnormal)))
     stopifnot("Markdown omits absent SKAT fields for a plain batch" = run(markdown, "--markdown") == 0L,
               "| test_id | Upper p | New call |" %in% readLines(markdown, encoding = "UTF-8"))
+
+    log_p <- "-918.7314521446243"
+    write_utf8(c(tail_lines[1L], paste("0001|A", 0, log_p, log_p, "exact", "TRUE", "FALSE", sep = ",")), tails)
+    stopifnot(run(markdown, c("--markdown", "--focus")) == 0L)
+    table <- readLines(markdown, encoding = "UTF-8")
+    row <- table[startsWith(table, "| 0001&#124;A |")]
+    upper_text <- trimws(strsplit(row, "|", fixed = TRUE)[[1L]][3L])
+    parts <- as.numeric(strsplit(upper_text, "e", fixed = TRUE)[[1L]])
+    stopifnot("Markdown normalizes a mantissa that rounds to ten" =
+                  length(parts) == 2L && parts[1L] >= 1 && parts[1L] < 10 && parts[2L] == -399 &&
+                  abs(log(parts[1L]) + parts[2L] * log(10) - as.numeric(log_p)) < 1e-5)
 
     write_utf8(bom(c(
         "test_id,statistic,weights,df,gene,mask,old_p_value,model,phenotype_unit,scan_id,old_p_method,skat_version",
