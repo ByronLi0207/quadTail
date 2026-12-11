@@ -28,7 +28,6 @@ d$verified_1e8 <- is.finite(d$log_estimate) & !is.na(d$relative_error) &
     d$relative_error <= 1e-8
 write_numeric_csv(d, "validation/accuracy_sweep.csv")
 
-median_known <- function(x) if (all(is.na(x))) NA_real_ else median(x, na.rm = TRUE)
 aggregate_setting <- function(rows) {
     errors <- rows$relative_error[!is.na(rows$relative_error)]
     data.frame(

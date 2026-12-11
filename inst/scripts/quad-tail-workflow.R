@@ -9,11 +9,7 @@ workflow_error <- function(path, line, column, detail) {
 
 workflow_read <- function(path, required) {
     records <- tryCatch(
-        withCallingHandlers(readLines(path, encoding = "UTF-8"), warning = function(w) {
-            prefix <- sub("%s.*$", "", gettext("incomplete final line found on '%s'", domain = "R"))
-            if (startsWith(conditionMessage(w), prefix)) invokeRestart("muffleWarning")
-            stop(conditionMessage(w), call. = FALSE)
-        }),
+        read_csv_lines(path),
         error = function(e) stop(path, ": ", conditionMessage(e), ". Check the input file.", call. = FALSE)
     )
     records <- drop_bom(records)

@@ -6,14 +6,10 @@ The guide also covers [SKAT export](#export-and-review-continuous-skat-tests), [
 
 ## Get a p-value in R
 
-[Install quadTail](../README.md#install), then run these examples in R.
+[Install quadTail](../README.md#install) and try the [first p-value example](../README.md#get-a-p-value-in-r). These examples go further into the tail.
 
 ```r
 library(quadTail)
-
-# p-value for an observed statistic of 30; weights 3, 2, 1 with one degree of freedom each
-quad_pvalue(30, weights = c(3, 2, 1))
-#> [1] 0.00386192
 
 # far tail
 quad_pvalue(600, weights = c(2.9, 3), df = 2)

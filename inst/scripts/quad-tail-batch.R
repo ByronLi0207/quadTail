@@ -72,15 +72,18 @@ drop_bom <- function(records) {
     records
 }
 
-batch_csv <- function(path, max_terms, details) {
-    records <- withCallingHandlers(readLines(path, encoding = "UTF-8"),
+read_csv_lines <- function(path) {
+    withCallingHandlers(readLines(path, encoding = "UTF-8"),
         warning = function(w) {
             prefix <- sub("%s.*$", "", gettext("incomplete final line found on '%s'", domain = "R"))
             if (startsWith(conditionMessage(w), prefix)) invokeRestart("muffleWarning")
             stop(conditionMessage(w), call. = FALSE)
         }
     )
-    records <- drop_bom(records)
+}
+
+batch_csv <- function(path, max_terms, details) {
+    records <- drop_bom(read_csv_lines(path))
     invalid <- match(FALSE, validUTF8(records), nomatch = 0L)
     if (invalid) csv_error(invalid, 1L, "expected UTF-8 text. Save the file as UTF-8 CSV.")
     lines <- which(nzchar(trimws(records)))

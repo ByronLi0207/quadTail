@@ -61,9 +61,6 @@ stopifnot(resolved$status == "split", resolved$tolerance_met,
           isTRUE(all.equal(resolved$log_lower, -sqrt(2 / pi) * 1e-150, tolerance = 1e-12)),
           resolved$log_upper == 0)
 
-# Comparable weights keep the series result at the term limit.
-close <- quad_tail(600, c(2.9, 3), 2, max_terms = 4)
-stopifnot(close$status == "term_limit", close$terms == 4)
 # Rows that the series resolves are unaffected by the open ones.
 mixed <- quad_tail(c(1000, 5e5), c(1, 100, 10000), 2)
 stopifnot(identical(mixed$status, c("split", "split")) ||

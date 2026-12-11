@@ -54,7 +54,6 @@ stopifnot(nrow(native) == length(native_methods) * nrow(reference),
           all(met$log_relative_bound <= log(met$rel_tol)))
 write_numeric_csv(results, "validation/accuracy.csv")
 
-med <- function(x) if (all(is.na(x))) NA_real_ else median(x, na.rm = TRUE)
 sum_known <- function(x) if (all(is.na(x))) NA_integer_ else sum(x, na.rm = TRUE)
 
 summarize <- function(rows, family) {
@@ -70,7 +69,7 @@ summarize <- function(rows, family) {
             guarded_endpoint_hits = sum_known(g$guarded_endpoint_inside),
             endpoint_hits_with_slack = sum_known(g$inside_with_slack),
             precision_limited = sum_known(g$precision_limited),
-            median_terms = med(g$terms), median_elapsed_ms = med(g$elapsed_ms)
+            median_terms = median_known(g$terms), median_elapsed_ms = median_known(g$elapsed_ms)
         )
     }))
 }

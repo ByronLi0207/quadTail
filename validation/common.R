@@ -13,6 +13,8 @@ write_numeric_csv <- function(x, path) {
 
 native_methods <- c("joint", "mass", "ratio", "ratio_tight")
 
+median_known <- function(x) if (all(is.na(x))) NA_real_ else median(x, na.rm = TRUE)
+
 binary64 <- function(x) {
     vapply(as.double(x), function(value) {
         bytes <- writeBin(value, raw(), size = 8L, endian = "big")

@@ -84,7 +84,6 @@ times <- do.call(rbind, lapply(split(alternatives, alternatives$method), functio
 }))
 write_numeric_csv(times, "validation/matched_accuracy_timing.csv")
 
-median_known <- function(x) if (all(is.na(x))) NA_real_ else median(x, na.rm = TRUE)
 summary <- do.call(rbind, lapply(split(times, times$comparator), function(rows) {
     paired <- rows[rows$timing_pair_eligible, ]
     data.frame(
